@@ -35,14 +35,15 @@ async function run(){
   try{return await operation()}finally{const n=pending.get(v)!-1;if(n)pending.set(v,n);else pending.delete(v);if(retired.has(v))release(v)}
  }
  const loaders=new Map<string,()=>Promise<void>>(),viewIds=new Map<WebViewController,string>(),appearanceTimers=new Map<WebViewController,ReturnType<typeof setTimeout>>()
- let parts:string[]=[]
- const html=(boot:unknown)=>{
-  const [template,style,core,ui]=parts,safe=(s:string)=>s.replace(/<\/script/gi,'<\\/script')
-  return template.replace('/* 样式入口 */',()=>style).replace('/* 业务入口 */',()=>safe(core)).replace('/* 界面入口 */',()=>safe(`window.__exchangeBoot=${encode(boot)};`+ui))
- }
+ let parts:string[]=[],baseHtml='',safeUi=''
+ const escapeScript=(s:string)=>s.replace(/<\/script/gi,'<\\/script')
+ const html=(boot:unknown)=>baseHtml.replace('/* 界面入口 */',()=>escapeScript(`window.__exchangeBoot=${encode(boot)};`)+safeUi)
  const dispose=(c:unknown)=>{const v=c as WebViewController;if(alive.delete(v)){loading.delete(v);const timer=appearanceTimers.get(v);if(timer)clearTimeout(timer);appearanceTimers.delete(v);const id=viewIds.get(v);if(id)loaders.delete(id);viewIds.delete(v);release(v)}}
  try{
   parts=await startup(stage,Promise.all(['web/index.html','web/style.css','web/core.js','web/ui.js'].map(f=>FileManager.readAsString(Host.Script.directory+'/'+f))))
+  const [template,style,core,ui]=parts
+  baseHtml=template.replace('/* 样式入口 */',()=>style).replace('/* 业务入口 */',()=>escapeScript(core))
+  safeUi=escapeScript(ui)
   let nativeError:unknown=null,dismiss:(()=>void)|undefined,signalFailure:(error:unknown)=>void=()=>{}
   const failure=new Promise<never>((_,reject)=>{signalFailure=reject});failure.catch(()=>{})
   const fail=(error:unknown)=>{if(nativeError||closed||!nativeRunning)return;nativeError=error;console.error('原生页面错误：'+String(error));dismiss?.();signalFailure(error)}

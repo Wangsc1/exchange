@@ -133,15 +133,24 @@ export const CURRENCIES = [
   ['BTC','比特币','加密货币','BTC','₿'],['ETH','以太坊','加密货币','ETH','Ξ'],['USDT','泰达币','加密货币','USDT','₮'],['USDC','USD Coin','加密货币','USDC','$'],['BNB','币安币','加密货币','BNB','BNB'],['SOL','索拉纳','加密货币','SOL','◎'],['XRP','瑞波币','加密货币','XRP','XRP'],['DOGE','狗狗币','加密货币','DOGE','Ð'],
   ['XAU','黄金 盎司','贵金属','XAU','Au'],['XAG','白银 盎司','贵金属','XAG','Ag'],['XPT','铂金 盎司','贵金属','XPT','Pt'],['XPD','钯金 盎司','贵金属','XPD','Pd'],
 ].map(([code,name,region,country,symbol]) => ({code,name,region,country,symbol}))
+export const CURRENCY_MAP: ReadonlyMap<string, (typeof CURRENCIES)[number]> = new Map(CURRENCIES.map(c => [c.code, c]))
+const SEARCH_INDEX = CURRENCIES.map(c => ({ currency: c, text: `${c.code} ${c.name} ${c.region}`.toLowerCase() }))
 export const NON_FIAT:Record<string,string>={BTC:'₿',ETH:'Ξ',USDT:'₮',USDC:'$',BNB:'◆',SOL:'◎',XRP:'✕',DOGE:'Ð',XAU:'🥇',XAG:'🥈',XPT:'⬜',XPD:'⬜'}
 export function flag(country: string): string { if(NON_FIAT[country])return NON_FIAT[country]; return [...country].map(x => String.fromCodePoint(127397+x.charCodeAt(0))).join('') }
-export function search(query: string, available: string[]) { const q=query.trim().toLowerCase(), codes=new Set(available); return CURRENCIES.filter(c=>codes.has(c.code)&&`${c.code} ${c.name} ${c.region}`.toLowerCase().includes(q)) }
+export function search(query: string, available: string[]) {
+  const q = query.trim().toLowerCase(), codes = new Set(available)
+  const out: (typeof CURRENCIES)[number][] = []
+  for (const item of SEARCH_INDEX) {
+    if (codes.has(item.currency.code) && item.text.includes(q)) out.push(item.currency)
+  }
+  return out
+}
 export function validDate(s: unknown): s is string { if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;const d=new Date(s+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===s }
 export function parseLatest(data: unknown): Snapshot {
   if (!Array.isArray(data)||!data.length) throw new Error('数据源未返回汇率')
   const rates: Record<string,number>={}; let date=''
   for(const r of data as Rate[]) {
-    if (!r||r.base!=='EUR'||!validDate(r.date)||!CURRENCIES.some(c=>c.code===r.quote)||!Number.isFinite(r.rate)||r.rate<=0||rates[r.quote]!==undefined) throw new Error('汇率数据格式异常')
+    if (!r||r.base!=='EUR'||!validDate(r.date)||!CURRENCY_MAP.has(r.quote)||!Number.isFinite(r.rate)||r.rate<=0||rates[r.quote]!==undefined) throw new Error('汇率数据格式异常')
     if(date&&date!==r.date) throw new Error('汇率日期不一致')
     date=r.date; rates[r.quote]=r.rate
   }
@@ -150,12 +159,20 @@ export function parseLatest(data: unknown): Snapshot {
 }
 export function validateSnapshot(value: unknown): Snapshot {
   const s=value as Snapshot
-  if(!s || !s.rates || !validDate(s.date)) throw new Error('缓存损坏')
-  return parseLatest(Object.entries(s.rates).map(([quote,rate])=>({base:'EUR',quote,rate,date:s.date})))
+  if(!s || !s.rates || typeof s.rates!=='object' || Array.isArray(s.rates) || !validDate(s.date)) throw new Error('缓存损坏')
+  const entries=Object.entries(s.rates)
+  if(!entries.length) throw new Error('数据源未返回汇率')
+  const rates: Record<string,number>={}
+  for(const [quote,rate] of entries) {
+    if(!CURRENCY_MAP.has(quote)||typeof rate!=='number'||!Number.isFinite(rate)||rate<=0||rates[quote]!==undefined) throw new Error('汇率数据格式异常')
+    rates[quote]=rate
+  }
+  if(rates.EUR!==1 || DEFAULT_CODES.some(c=>!rates[c])) throw new Error('缺少默认币种汇率')
+  return {date:s.date,rates}
 }
 export function normalizeConfig(value: unknown): Config {
   const c=value as Config
-  if(!c||!Array.isArray(c.codes)||c.codes.length!==6||new Set(c.codes).size!==6||c.codes.some(x=>!CURRENCIES.some(y=>y.code===x))||!c.codes.includes(c.base)||!Number.isFinite(c.amount)||Math.abs(c.amount)>1e15) return {codes:[...DEFAULT_CODES],base:'CNY',amount:100}
+  if(!c||!Array.isArray(c.codes)||c.codes.length!==6||new Set(c.codes).size!==6||c.codes.some(x=>!CURRENCY_MAP.has(x))||!c.codes.includes(c.base)||!Number.isFinite(c.amount)||Math.abs(c.amount)>1e15) return {codes:[...DEFAULT_CODES],base:'CNY',amount:100}
   return {codes:[...c.codes],base:c.base,amount:c.amount}
 }
 export function convert(amount:number,base:string,target:string,s:Snapshot): number {
@@ -210,14 +227,19 @@ export function parseHistory(data:unknown,base:string,quote:string,from:string,t
   if(!records.length)throw new Error('这个周期没有历史数据')
   return records
 }
-export function statistics(records:Rate[]) {if(!records.length)throw new Error('没有历史数据');const values=records.map(r=>r.rate);return {high:Math.max(...values),low:Math.min(...values),average:values.reduce((a,b)=>a+b,0)/values.length,change:(values[values.length-1]/values[0]-1)*100}}
+export function statistics(records:Rate[]) {
+  if(!records.length)throw new Error('没有历史数据')
+  let high=-Infinity,low=Infinity,sum=0
+  for(const r of records){const v=r.rate;if(v>high)high=v;if(v<low)low=v;sum+=v}
+  return {high,low,average:sum/records.length,change:(records[records.length-1].rate/records[0].rate-1)*100}
+}
 export type CacheStore = {get:(key:string)=>unknown;set:(key:string,value:unknown)=>boolean}
 // 缓存必须重新校验；网络/HTTP/解析失败时仅返回真实缓存，并显式标记离线。
 export async function cached<T>(store:CacheStore,key:string,load:()=>Promise<unknown>,validate:(x:unknown)=>T):Promise<{value:T;offline:boolean;warning:string}> {
   try {const value=validate(await load()); const saved=store.set(key,value); return {value,offline:false,warning:saved?'':'缓存保存失败，下次离线可能不可用'}}
   catch(e) {try{return {value:validate(store.get(key)),offline:true,warning:`连接失败，使用缓存：${e instanceof Error?e.message:'未知错误'}`}}catch{throw new Error(`无法取得数据且没有可用缓存：${e instanceof Error?e.message:'未知错误'}`)}}
 }
-export const VERSION='1.5.10'
+export const VERSION='1.5.11'
 
 // ---- 24时/7天：日内行情（Yahoo Finance 非官方图表接口），以 USD 为中间腿交叉计算 ----
 export type Point={t:number;v:number}
@@ -231,12 +253,14 @@ export function parseYahoo(data:unknown):Point[] {
 }
 // base/quote 均为“1 美元兑该币种”的序列（null 代表 USD=1）；返回 1 base 兑 quote，并截取最后 hours 小时。
 export function crossIntraday(base:string,quote:string,a:Point[]|null,b:Point[]|null,hours:number):Rate[] {
-  const A=a||[],B=b||[];const times=[...new Set([...A.map(p=>p.t),...B.map(p=>p.t)])].sort((x,y)=>x-y)
-  let i=0,j=0,va=a?0:1,vb=b?0:1;const all:Rate[]=[]
-  for(const t of times){while(i<A.length&&A[i].t<=t)va=A[i++].v;while(j<B.length&&B[j].t<=t)vb=B[j++].v;if(va>0&&vb>0)all.push({date:new Date(t).toISOString(),base,quote,rate:vb/va})}
-  if(all.length<2) throw new Error('日内行情数据不足')
-  const end=Date.parse(all[all.length-1].date),from=end-hours*3600000
-  const cut=all.filter(r=>Date.parse(r.date)>=from)
+  const A=a||[],B=b||[],timeSet=new Set<number>()
+  for(const p of A)timeSet.add(p.t);for(const p of B)timeSet.add(p.t)
+  const times=[...timeSet].sort((x,y)=>x-y)
+  let i=0,j=0,va=a?0:1,vb=b?0:1;const raw:{t:number;rate:number}[]=[]
+  for(const t of times){while(i<A.length&&A[i].t<=t)va=A[i++].v;while(j<B.length&&B[j].t<=t)vb=B[j++].v;if(va>0&&vb>0)raw.push({t,rate:vb/va})}
+  if(raw.length<2) throw new Error('日内行情数据不足')
+  const from=raw[raw.length-1].t-hours*3600000,cut:Rate[]=[]
+  for(const item of raw){if(item.t>=from)cut.push({date:new Date(item.t).toISOString(),base,quote,rate:item.rate})}
   if(cut.length<2) throw new Error('日内行情数据不足')
   return cut
 }
@@ -265,25 +289,27 @@ export const SOURCES = [
  {key:'inforeuro',name:'欧盟委员会 · InforEuro',description:'欧盟委员会官方月度会计汇率；日期为适用月份首日，不是当天市场报价',url:'https://ec.europa.eu/budg/inforeuro/api/public/monthly-rates',cache:'rates.inforeuro.v1'},
  {key:'cbr',name:'俄罗斯央行 · CBR',description:'俄罗斯央行官方每日汇率；日期为官方生效日，按Nominal折算卢布，央行不承诺按此买卖',url:'https://www.cbr.ru/scripts/XML_daily.asp',cache:'rates.cbr.v1'}
 ]
+export const SOURCE_MAP: ReadonlyMap<string, (typeof SOURCES)[number]> = new Map(SOURCES.map(s => [s.key, s]))
 export type Settings={symbols:boolean;showSource:boolean;source:string;defaultAmount:number;decimals:number}
 export function normalizeSettings(value:unknown):Settings {
  const v=value as Settings
- if(!v||typeof v.symbols!=='boolean'||typeof v.showSource!=='boolean'||!SOURCES.some(s=>s.key===v.source)||![1,10,100,1000,10000].includes(v.defaultAmount)||!Number.isInteger(v.decimals)||v.decimals<0||v.decimals>8)return {symbols:true,showSource:true,source:'ecb',defaultAmount:100,decimals:2}
+ if(!v||typeof v.symbols!=='boolean'||typeof v.showSource!=='boolean'||!SOURCE_MAP.has(v.source)||![1,10,100,1000,10000].includes(v.defaultAmount)||!Number.isInteger(v.decimals)||v.decimals<0||v.decimals>8)return {symbols:true,showSource:true,source:'ecb',defaultAmount:100,decimals:2}
  return {symbols:v.symbols,showSource:v.showSource,source:v.source,defaultAmount:v.defaultAmount,decimals:v.decimals}
 }
-const FRANKFURTER_KEYS=['ecb','boc','bdi','nbp','cbkkw','lb','nbu','boe','amcm','mas']
+const FRANKFURTER_KEYS=new Set(['ecb','boc','bdi','nbp','cbkkw','lb','nbu','boe','amcm','mas'])
 export function parseSource(key:string,data:unknown):Snapshot {
- if(!SOURCES.some(s=>s.key===key))throw new Error('未知汇率源')
+ if(!SOURCE_MAP.has(key))throw new Error('未知汇率源')
  if(key==='safe')return parseSAFE(data)
  if(key==='fed')return parseFED(data)
  if(key==='cbr')return parseCBR(data)
  if(key==='inforeuro')return parseInforEuro(data)
  const d=data as any
- if(FRANKFURTER_KEYS.includes(key)) {
+ if(FRANKFURTER_KEYS.has(key)) {
   if(!Array.isArray(d))throw new Error('汇率数据格式异常')
   // 同一响应可能混有较旧日期行；只取最新日期，缺失币种不回填旧日期。
-  const dates=d.map((r:any)=>r?.date).filter(validDate).sort(),latest=dates[dates.length-1]
-  return parseLatest(d.filter((r:any)=>r?.date===latest&&CURRENCIES.some(c=>c.code===r?.quote&&!NON_FIAT[c.code])))
+  let latest=''
+  for(const r of d){const dt=r?.date;if(validDate(dt)&&dt>latest)latest=dt}
+  return parseLatest(d.filter((r:any)=>r?.date===latest&&CURRENCY_MAP.has(r?.quote)&&!NON_FIAT[r.quote]))
  }
  let date='', raw:Record<string,unknown>={}
  if(key==='er') {if(d?.result!=='success'||d.base_code!=='EUR'||!Number.isFinite(d.time_last_update_unix))throw new Error('开放汇率数据格式异常');date=new Date(d.time_last_update_unix*1000).toISOString().slice(0,10);raw=d.rates}
@@ -291,7 +317,7 @@ export function parseSource(key:string,data:unknown):Snapshot {
  else {
   if(!d||typeof d!=='object'||Array.isArray(d))throw new Error('FloatRates 数据格式异常')
   raw={EUR:1}
-  for(const c of CURRENCIES.filter(c=>c.code!=='EUR')){const r=d[c.code.toLowerCase()];if(!r)continue;const t=Date.parse(r.date);if(r.code!==c.code||!Number.isFinite(t))throw new Error('FloatRates 数据格式异常');const rd=new Date(t).toISOString().slice(0,10);if(date&&date!==rd)throw new Error('汇率日期不一致');date=rd;raw[c.code]=typeof r.rate==='string'&&r.rate.trim()?Number(r.rate):r.rate}
+  for(const c of CURRENCIES){if(c.code==='EUR')continue;const r=d[c.code.toLowerCase()];if(!r)continue;const t=Date.parse(r.date);if(r.code!==c.code||!Number.isFinite(t))throw new Error('FloatRates 数据格式异常');const rd=new Date(t).toISOString().slice(0,10);if(date&&date!==rd)throw new Error('汇率日期不一致');date=rd;raw[c.code]=typeof r.rate==='string'&&r.rate.trim()?Number(r.rate):r.rate}
  }
  if(!raw||typeof raw!=='object')throw new Error('汇率数据格式异常')
  const rates:Record<string,number>={}
@@ -323,14 +349,15 @@ export function parseSAFE(data:unknown):Snapshot {
  quotes.forEach((c,i)=>{const v=r[i+1];if(v==='-'||v==='—'||v==='')return;const n=positive(v);perCNY[c]=indirect.has(c)?n/100:100/n})
  return pivotSnapshot(r[0],'CNY',perCNY)
 }
+const CBR_CHAR_CODE=/<CharCode>([^<]+)<\/CharCode>/,CBR_NOMINAL=/<Nominal>([^<]+)<\/Nominal>/,CBR_VALUE=/<Value>([^<]+)<\/Value>/
 export function parseCBR(data:unknown):Snapshot {
  const text=sourceText(data),date=text.match(/<ValCurs\b[^>]*\bDate=["'](\d{2})\.(\d{2})\.(\d{4})["']/)?.slice(1)
  if(!date||!/<\/ValCurs>\s*$/.test(text))throw new Error('CBR官方日期或XML异常')
  const perRUB:Record<string,number>={RUB:1},seen=new Set<string>()
  for(const m of text.matchAll(/<Valute\b[^>]*>([\s\S]*?)<\/Valute>/g)){
-  const field=(name:string)=>m[1].match(new RegExp(`<${name}>([^<]+)</${name}>`))?.[1].trim()
-  const c=field('CharCode');if(!c||!/^([A-Z]{3})$/.test(c)||seen.has(c)||c==='RUB')throw new Error('CBR币种异常');seen.add(c)
-  const nominal=positive(field('Nominal')||''),value=positive(field('Value')||'');if(!Number.isInteger(nominal))throw new Error('CBR报价单位异常')
+  const block=m[1]
+  const c=block.match(CBR_CHAR_CODE)?.[1].trim();if(!c||!/^([A-Z]{3})$/.test(c)||seen.has(c)||c==='RUB')throw new Error('CBR币种异常');seen.add(c)
+  const nominal=positive(block.match(CBR_NOMINAL)?.[1].trim()||''),value=positive(block.match(CBR_VALUE)?.[1].trim()||'');if(!Number.isInteger(nominal))throw new Error('CBR报价单位异常')
   perRUB[c]=nominal/value
  }
  return pivotSnapshot(`${date[2]}-${date[1]}-${date[0]}`,'RUB',perRUB)
@@ -359,12 +386,12 @@ export function parseFED(data:unknown):Snapshot {
 // 官方API以year/month确定适用期，响应无逐日报价日期。首日仅代表会计月份，非抓取日。
 export function inforEuroRequest(now:Date=new Date()):{url:string;year:number;month:number} {
  const year=now.getUTCFullYear(),month=now.getUTCMonth()+1
- return {url:`${SOURCES.find(s=>s.key==='inforeuro')!.url}?year=${year}&month=${month}`,year,month}
+ return {url:`${SOURCE_MAP.get('inforeuro')!.url}?year=${year}&month=${month}`,year,month}
 }
 export function parseInforEuro(data:unknown):Snapshot {
  const d=data as {year:number;month:number;rates:unknown}
  if(!d||!Number.isInteger(d.year)||d.year<1994||d.year>9999||!Number.isInteger(d.month)||d.month<1||d.month>12||!Array.isArray(d.rates)||!d.rates.length)throw new Error('InforEuro适用月份或官方数据异常')
  const rates:Record<string,number>={},seen=new Set<string>()
- for(const r of d.rates as {isoA3Code:string;value:number}[]){if(!r||!/^([A-Z]{3})$/.test(r.isoA3Code)||seen.has(r.isoA3Code)||typeof r.value!=='number'||!Number.isFinite(r.value)||r.value<=0)throw new Error('InforEuro官方汇率异常');seen.add(r.isoA3Code);if(CURRENCIES.some(c=>c.code===r.isoA3Code))rates[r.isoA3Code]=r.value}
+ for(const r of d.rates as {isoA3Code:string;value:number}[]){if(!r||!/^([A-Z]{3})$/.test(r.isoA3Code)||seen.has(r.isoA3Code)||typeof r.value!=='number'||!Number.isFinite(r.value)||r.value<=0)throw new Error('InforEuro官方汇率异常');seen.add(r.isoA3Code);if(CURRENCY_MAP.has(r.isoA3Code))rates[r.isoA3Code]=r.value}
  return validateSnapshot({date:`${d.year}-${String(d.month).padStart(2,'0')}-01`,rates})
 }

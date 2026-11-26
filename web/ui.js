@@ -62,17 +62,27 @@ if(!NATIVE){
  document.addEventListener('touchend',e=>{if(!tracking)return;tracking=false;const t=e.changedTouches[0],dx=t.clientX-sx,dy=Math.abs(t.clientY-sy);if(dx>70&&dx>dy*1.5)backPage();},{passive:true});
  document.addEventListener('touchcancel',()=>{tracking=false;},{passive:true});
 }
-function numberText(n) { return n.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 15 }); }
-function formatted(n) { return n.toLocaleString('en-US', { minimumFractionDigits: settings.decimals, maximumFractionDigits: settings.decimals }); }
+const PLAIN_FORMAT = new Intl.NumberFormat('en-US', { useGrouping: false, maximumSignificantDigits: 15 });
+const INT_FORMAT = new Intl.NumberFormat('en-US');
+const DECIMAL_FORMATS = new Map();
+const PINYIN_COLLATOR = new Intl.Collator('zh-Hans-u-co-pinyin');
+function decimalFormat(d) {
+  let fmt = DECIMAL_FORMATS.get(d);
+  if (!fmt) { fmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); DECIMAL_FORMATS.set(d, fmt); }
+  return fmt;
+}
+function numberText(n) { return PLAIN_FORMAT.format(n); }
+function formatted(n) { return decimalFormat(settings.decimals).format(n); }
 function persist() {
   const value = { codes: [...config.codes], base: config.base, amount: config.amount };
   saveQueue = saveQueue.catch(() => {}).then(() => bridge('save', value)).catch(e => toast(e.message));
 }
 function element(tag, text, className) { const el = document.createElement(tag); if (text !== undefined) el.textContent = text; if (className) el.className = className; return el; }
-function currency(code) { return Core.CURRENCIES.find(c => c.code === code); }
+function currency(code) { return Core.CURRENCY_MAP.get(code); }
 function renderRows() {
-  $('rows').classList.toggle('edited',edited);
-  $('rows').replaceChildren();
+  const rowsBox = $('rows');
+  rowsBox.classList.toggle('edited',edited);
+  const frag = document.createDocumentFragment();
   config.codes.forEach((code, index) => {
     const c = currency(code), row = element('div', undefined, 'row' + (code === config.base ? ' active' : ''));
     const swap = element('button', '切换货币 ⇆', 'swipe left'), info = element('button', 'ⓘ 汇率详情', 'swipe right');
@@ -120,12 +130,13 @@ function renderRows() {
       if(!snapshot.rates[code])return toast('本源没有'+code+'汇率，请切换此行币种或换源');
       try { config = { ...config, base: code, amount: settings.defaultAmount }; expr = numberText(settings.defaultAmount); fresh = true; edited = false; persist(); render(); } catch (e) { toast(e.message); }
     };
-    row.append(swap, info, content); $('rows').append(row);
+    row.append(swap, info, content); frag.append(row);
   });
+  rowsBox.replaceChildren(frag);
 }
 function render() {
   renderRows(); publish(); $('expression').textContent = `${expr} ${config.base}`;
-  const src = Core.SOURCES.find(s => s.key === settings.source);
+  const src = Core.SOURCE_MAP.get(settings.source);
   $('source').classList.toggle('hidden', !settings.showSource);
   $('source').textContent = `${src.name} | ${snapshot ? snapshot.date : '暂无数据'}${offline ? ' | 离线缓存' : ''}${warning ? ' | ' + warning : ''}`;
 }
@@ -157,15 +168,18 @@ function openSelector(value, dir = 'right') { if (!snapshot) return toast('请�
 function selectedCode() { return selection.kind === 'row' ? config.codes[selection.index] : selection.kind === 'base' ? detailBase : detailQuote; }
 // 中文名称首字拼音首字母（固定表，避免依赖系统拼音排序）。
 const INITIAL = { USD:'M',CNY:'R',CAD:'J',EUR:'O',GBP:'Y',AUD:'A',BRL:'B',CHF:'R',CZK:'J',DKK:'D',HKD:'G',HUF:'X',IDR:'Y',ILS:'Y',INR:'Y',ISK:'B',JPY:'R',KRW:'H',MXN:'M',MYR:'M',NOK:'N',NZD:'X',PHP:'F',PLN:'B',RON:'L',SEK:'R',SGD:'X',THB:'T',TRY:'T',ZAR:'N',BTC:'B',ETH:'Y',USDT:'T',USDC:'U',BNB:'B',SOL:'S',XRP:'R',DOGE:'G',XAU:'H',XAG:'B',XPT:'B',XPD:'B',AED:'A',AFN:'A',ALL:'A',AMD:'Y',AOA:'A',ARS:'A',AWG:'A',AZN:'A',BAM:'B',BBD:'B',BDT:'M',BHD:'B',BIF:'B',BMD:'B',BND:'W',BOB:'B',BSD:'B',BTN:'B',BWP:'B',BZD:'B',CDF:'G',CLP:'Z',COP:'G',CRC:'G',CUP:'G',CVE:'F',DJF:'J',DOP:'D',DZD:'A',EGP:'A',ERN:'E',ETB:'A',FJD:'F',FKP:'F',GEL:'G',GHS:'J',GIP:'Z',GMD:'G',GNF:'J',GTQ:'W',GYD:'G',HNL:'H',HTG:'H',IQD:'Y',IRR:'Y',JMD:'Y',JOD:'Y',KES:'K',KGS:'J',KHR:'J',KMF:'K',KPW:'C',KWD:'K',KYD:'K',KZT:'H',LAK:'L',LBP:'L',LKR:'S',LRD:'L',LSL:'L',LYD:'L',MAD:'M',MDL:'M',MGA:'M',MKD:'B',MMK:'M',MNT:'M',MOP:'A',MRU:'M',MUR:'M',MVR:'M',MWK:'M',MZN:'M',NAD:'N',NGN:'N',NIO:'N',NPR:'N',OMR:'A',PAB:'B',PEN:'B',PGK:'B',PKR:'B',PYG:'B',QAR:'K',RSD:'S',RUB:'E',RWF:'L',SAR:'S',SBD:'S',SCR:'S',SDG:'S',SHP:'S',SLE:'S',SOS:'S',SRD:'S',SSP:'N',STN:'S',SVC:'S',SYP:'X',SZL:'S',TJS:'T',TMT:'T',TND:'T',TOP:'T',TTD:'T',TWD:'X',TZS:'T',UAH:'W',UGX:'W',UYU:'W',UZS:'W',VES:'W',VND:'Y',VUV:'W',WST:'S',XAF:'Z',XCD:'D',XOF:'X',XPF:'T',YER:'Y',ZMW:'Z' };
-function renderLetterIndex(letters) {
-  const box = $('letterIndex'); box.replaceChildren(); box.classList.toggle('hidden', !letters.length);
-  for (const l of letters) box.append(element('span', l.label, 'letter'));
+function renderLetterIndex(letters, targets) {
+  const box = $('letterIndex'), frag = document.createDocumentFragment();
+  box.classList.toggle('hidden', !letters.length);
+  for (const l of letters) frag.append(element('span', l.label, 'letter'));
+  box.replaceChildren(frag);
   box._letters = letters;
+  box._targets = targets;
 }
 function jumpLetter(clientY) {
   const box = $('letterIndex'), letters = box._letters || []; if (!letters.length) return;
   const r = box.getBoundingClientRect(), i = Math.max(0, Math.min(letters.length - 1, Math.floor((clientY - r.top) / r.height * letters.length)));
-  const target = [...$('currencyList').querySelectorAll('.groupTitle')].find(t => t.dataset.key === letters[i].key);
+  const target = box._targets?.get(letters[i].key);
   if (target) $('currencyList').scrollTop = target.offsetTop;
   $('letterBubble').textContent = letters[i].label; $('letterBubble').classList.remove('hidden');
 }
@@ -179,10 +193,9 @@ function jumpLetter(clientY) {
 // 打开切换货币时滚到当前币种，使其对勾可见；搜索输入时不滚动。
 function scrollToSelected(){requestAnimationFrame(()=>{const list=$('currencyList'),el=list.querySelector('.currency[aria-pressed="true"]');if(!el)return;list.scrollTop=Math.max(0,el.offsetTop-(list.clientHeight-el.offsetHeight)/2);});}
 function renderSelector() {
-  const query = $('search').value, found = Core.search(query, available()), common = Core.DEFAULT_CODES;
-  $('currencyList').replaceChildren();
+  const query = $('search').value, found = Core.search(query, available()), commonSet = new Set(Core.DEFAULT_CODES);
   const searching = !!query.trim(), letterOf = c => INITIAL[c.code] || '#';
-  const groups = searching ? [['搜索结果', found, 'search']] : [['常用', found.filter(c => common.includes(c.code)), 'common']];
+  const groups = searching ? [['搜索结果', found, 'search']] : [['常用', found.filter(c => commonSet.has(c.code)), 'common']];
   const letters = [];
   if (!searching) {
     letters.push({ key: 'common', label: '#' });
@@ -190,20 +203,21 @@ function renderSelector() {
     for(const c of found){const L=letterOf(c);if(!buckets.has(L))buckets.set(L,[]);buckets.get(L).push(c);}
     for (const L of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
       const items = buckets.get(L);
-      if (items?.length) { items.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-u-co-pinyin')); groups.push([L, items, L]); letters.push({ key: L, label: L }); }
+      if (items?.length) { items.sort((a, b) => PINYIN_COLLATOR.compare(a.name, b.name)); groups.push([L, items, L]); letters.push({ key: L, label: L }); }
     }
   }
-  renderLetterIndex(letters);
+  const currentSelected = selectedCode(), configSet = new Set(config.codes);
+  const frag = document.createDocumentFragment(), targets = new Map();
   for (const [title, items, key] of groups) {
-    const heading = element('div', title, 'groupTitle'); heading.dataset.key = key; $('currencyList').append(heading);
+    const heading = element('div', title, 'groupTitle'); heading.dataset.key = key; targets.set(key, heading); frag.append(heading);
     for (const c of items) {
       const b = element('button', undefined, 'currency'), labels = element('span', undefined, 'labels');
       labels.append(element('span', c.name), element('small', c.code + ' · ' + c.region + (Core.NON_FIAT[c.code] ? '（非央行行情）' : '')));
-      const selected=c.code===selectedCode(),mark=element('span',undefined,'check');
+      const selected=c.code===currentSelected,mark=element('span',undefined,'check');
       b.setAttribute('aria-pressed',String(selected));mark.setAttribute('aria-hidden','true');
-      if(selected){const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');icon.setAttribute('viewBox','0 0 24 24');for(const [key,value] of Object.entries({d:'M4 12l5 5L20 6',fill:'none',stroke:'currentColor','stroke-width':2,'stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(key,value);icon.append(path);mark.append(icon);}
+      if(selected){const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');icon.setAttribute('viewBox','0 0 24 24');for(const [k,v] of Object.entries({d:'M4 12l5 5L20 6',fill:'none',stroke:'currentColor','stroke-width':2,'stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(k,v);icon.append(path);mark.append(icon);}
       b.append(element('span', Core.flag(c.country), 'flag'), labels, mark);
-      b.disabled = selection.kind === 'row' ? config.codes.includes(c.code) && c.code !== selectedCode() : selection.kind === 'base' ? c.code === detailQuote : c.code === detailBase;
+      b.disabled = selection.kind === 'row' ? configSet.has(c.code) && c.code !== currentSelected : selection.kind === 'base' ? c.code === detailQuote : c.code === detailBase;
       b.onclick = () => {
         try {
           if (selection.kind === 'row') { if(config.base===config.codes[selection.index]&&!snapshot.rates[config.base])throw new Error('旧基准币无本源汇率，不能折算金额；请先点击有汇率的行设为基准，再替换缺失行'); config = Core.replaceCurrency(config, selection.index, c.code, snapshot); expr = numberText(config.amount); fresh = true; persist(); render(); }
@@ -212,10 +226,12 @@ function renderSelector() {
           show(selection.back, 'back');
         } catch (e) { toast(e.message); }
       };
-      $('currencyList').append(b);
+      frag.append(b);
     }
   }
-  if (!found.length) $('currencyList').append(element('p', '没有匹配的可用法币', 'muted'));
+  if (!found.length) frag.append(element('p', '没有匹配的可用法币', 'muted'));
+  $('currencyList').replaceChildren(frag);
+  renderLetterIndex(letters, targets);
 }
 $('search').oninput = renderSelector;
 function openDetail(code) {
@@ -231,9 +247,10 @@ function renderDetail() {
   $('pair').append(b, element('span',' → '), q);
   if(!snapshot.rates[detailBase]||!snapshot.rates[detailQuote]){ $('bigAmount').textContent='—';$('detailSource').textContent='当前源没有所选币种汇率，请更换币种或源；没有混入其他来源。';$('historyStatus').textContent='当前币种不可换算';$('chart').replaceChildren();$('stats').replaceChildren();$('chartDates').replaceChildren();return; }
   $('bigAmount').textContent = formatted(Core.convert(detailAmount, detailBase, detailQuote, snapshot));
-  $('periods').replaceChildren();
-  Core.PERIODS.forEach(p => { const button = element('button',p.label,p.days === period ? 'active' : ''); button.onclick = () => { period = p.days; renderDetail(); }; $('periods').append(button); });
-  $('detailSource').textContent = `换算来源：${Core.SOURCES.find(s=>s.key===settings.source).name}；${snapshot.date}。历史走势：ECB（1月及以上）；24时/7天：Yahoo Finance 非官方日内行情。仅供参考，非交易或银行报价。`;
+  const periodsFrag = document.createDocumentFragment();
+  Core.PERIODS.forEach(p => { const button = element('button',p.label,p.days === period ? 'active' : ''); button.onclick = () => { period = p.days; renderDetail(); }; periodsFrag.append(button); });
+  $('periods').replaceChildren(periodsFrag);
+  $('detailSource').textContent = `换算来源：${Core.SOURCE_MAP.get(settings.source).name}；${snapshot.date}。历史走势：ECB（1月及以上）；24时/7天：Yahoo Finance 非官方日内行情。仅供参考，非交易或银行报价。`;
   loadHistory();
 }
 function timeLabel(date) { if (date.length <= 10) return date; const d = new Date(date), p = n => String(n).padStart(2, '0'); return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
@@ -286,16 +303,17 @@ function updatedText() {
 }
 function renderSettings(){
  $('lastUpdated').textContent=updatedText();$('version').textContent='汇率 版本 '+Core.VERSION;
- const box=$('settingRows');box.replaceChildren();
+ const frag=document.createDocumentFragment();
  for(const [field,label] of [['symbols','货币符号'],['showSource','显示换算汇率源']]){
   const b=element('button',undefined,'settingRow');b.id=field;b.setAttribute('role','switch');b.setAttribute('aria-checked',String(settings[field]));
   const toggle=element('span',undefined,'toggle '+(settings[field]?'on':''));toggle.setAttribute('aria-hidden','true');toggle.append(element('span',undefined,'toggleDot'));
   b.append(element('span',label),toggle);
-  b.onclick=()=>updateSettings(field,!settings[field]);box.append(b);
+  b.onclick=()=>updateSettings(field,!settings[field]);frag.append(b);
  }
- for(const [field,label,value] of [['source','换算汇率源',Core.SOURCES.find(s=>s.key===settings.source).name],['defaultAmount','货币默认值',settings.defaultAmount.toLocaleString('en-US')],['decimals','小数点位数',decimalLabel(settings.decimals)]]){
-  const b=element('button',undefined,'settingRow');b.id='setting-'+field;b.append(element('span',label),element('span',value+' ›','muted'));b.onclick=()=>field==='decimals'?openDecimalSettings():openChoices(field,label);box.append(b);
+ for(const [field,label,value] of [['source','换算汇率源',Core.SOURCE_MAP.get(settings.source).name],['defaultAmount','货币默认值',INT_FORMAT.format(settings.defaultAmount)],['decimals','小数点位数',decimalLabel(settings.decimals)]]){
+  const b=element('button',undefined,'settingRow');b.id='setting-'+field;b.append(element('span',label),element('span',value+' ›','muted'));b.onclick=()=>field==='decimals'?openDecimalSettings():openChoices(field,label);frag.append(b);
  }
+ $('settingRows').replaceChildren(frag);
 }
 async function updateSettings(field,value){
  if(settingsSaving)return;settingsSaving=true;
@@ -306,9 +324,10 @@ async function updateSettings(field,value){
  finally{settingsSaving=false;buttons.forEach(b=>b.disabled=false);}
 }
 function renderChoices(field,title){
- $('choiceTitle').textContent=title;const box=$('choiceRows');box.replaceChildren();
- const items=field==='source'?Core.SOURCES.map(s=>[s.key,s.name,s.description]):[1,10,100,1000,10000].map(v=>[v,v.toLocaleString('en-US'),'']);
- for(const [value,label,desc] of items){const b=element('button',undefined,'currency');b.setAttribute('role','radio');b.setAttribute('aria-checked',String(settings[field]===value));const labels=element('span',undefined,'labels');labels.append(element('span',label));if(desc)labels.append(element('small',desc));b.append(labels,element('span',settings[field]===value?'✓':'','check'));b.onclick=()=>updateSettings(field,value);box.append(b);}
+ $('choiceTitle').textContent=title;const box=$('choiceRows'),frag=document.createDocumentFragment();
+ const items=field==='source'?Core.SOURCES.map(s=>[s.key,s.name,s.description]):[1,10,100,1000,10000].map(v=>[v,INT_FORMAT.format(v),'']);
+ for(const [value,label,desc] of items){const b=element('button',undefined,'currency');b.setAttribute('role','radio');b.setAttribute('aria-checked',String(settings[field]===value));const labels=element('span',undefined,'labels');labels.append(element('span',label));if(desc)labels.append(element('small',desc));b.append(labels,element('span',settings[field]===value?'✓':'','check'));b.onclick=()=>updateSettings(field,value);frag.append(b);}
+ box.replaceChildren(frag);
  box.setAttribute('role','radiogroup');box.setAttribute('aria-label',title);
 }
 function openChoices(field,title){choiceField=field;choiceTitle=title;show('choices');}
@@ -318,12 +337,13 @@ function renderDecimalSettings(){
 }
 function openDecimalSettings(){renderDecimalSettings();show('decimalSettings');}
 function renderDecimalChoices(){
- const box=$('decimalChoiceRows');box.replaceChildren();
+ const frag=document.createDocumentFragment();
  for(const value of [0,2,4,6,8]){
   const b=element('button',undefined,'decimalOption');b.dataset.value=String(value);b.setAttribute('role','radio');b.setAttribute('aria-checked',String(settings.decimals===value));
-  b.append(element('span',decimalLabel(value),'decimalLabel'),element('span',(1234).toLocaleString('en-US',{minimumFractionDigits:value,maximumFractionDigits:value}),'decimalExample'),element('span',settings.decimals===value?'✓':'','check'));
-  b.onclick=()=>updateSettings('decimals',value);box.append(b);
+  b.append(element('span',decimalLabel(value),'decimalLabel'),element('span',decimalFormat(value).format(1234),'decimalExample'),element('span',settings.decimals===value?'✓':'','check'));
+  b.onclick=()=>updateSettings('decimals',value);frag.append(b);
  }
+ $('decimalChoiceRows').replaceChildren(frag);
 }
 function openDecimalChoices(){show('decimalChoices');}
 $('fiatDecimals').onclick=openDecimalChoices;

@@ -8,13 +8,14 @@ export type NavigationAdapter={
  pause:(controller:unknown)=>Promise<unknown>
  request:(action:string,value:unknown)=>Promise<unknown>
 }
-const PAGES=['home','detail','selector','menu','choices','decimalSettings','decimalChoices']
+const PAGES=new Set(['home','detail','selector','menu','choices','decimalSettings','decimalChoices'])
+const PAGE_TITLES:Record<string,string>={home:'汇率',detail:'汇率详情',menu:'换算设置',decimalSettings:'小数点设置',decimalChoices:'法定货币'}
 export class NavigationSession {
  readonly pages=new Map<string,PageRecord>()
  activeId='root';state:PageState|null=null;private sequence=0;private closed=false;private navigating=new Set<string>()
  constructor(private adapter:NavigationAdapter){this.add('root','home',null,null)}
  private add(id:string,page:string,parent:string|null,state:PageState|null){
-  const title=page==='selector'?(state?.selection?.kind==='base'?'选择基准币种':state?.selection?.kind==='quote'?'选择目标币种':'切换货币'):page==='choices'?(state?.choiceTitle||'选项'):({home:'汇率',detail:'汇率详情',menu:'换算设置',decimalSettings:'小数点设置',decimalChoices:'法定货币'} as Record<string,string>)[page]
+  const title=page==='selector'?(state?.selection?.kind==='base'?'选择基准币种':state?.selection?.kind==='quote'?'选择目标币种':'切换货币'):page==='choices'?(state?.choiceTitle||'选项'):PAGE_TITLES[page]
   const record:PageRecord={id,page,title,parent,controller:null,child:null,present:()=>{},disposed:false}
   this.pages.set(id,record)
   try{record.controller=this.adapter.create(id,page,state)}catch(e){this.pages.delete(id);throw e}
@@ -30,7 +31,7 @@ export class NavigationSession {
    if(!this.isActive(id))throw new Error('页面不再活跃')
    this.accept(id,value.state)
    if(value.back){await this.pop(id);return true}
-   if(!PAGES.includes(value.page)||value.page==='home')throw new Error('无效页面')
+   if(!PAGES.has(value.page)||value.page==='home')throw new Error('无效页面')
    const parent=this.pages.get(id)!;if(parent.child)throw new Error('页面正在切换')
    if(this.navigating.has(id))return true
    this.navigating.add(id)
