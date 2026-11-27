@@ -272,14 +272,33 @@ async function loadHistory() {
     [['最高', stats.high], ['最低', stats.low], ['平均', stats.average], ['涨跌', stats.change]].forEach(([label, value]) => { const box = element('div'); box.append(element('label', label), element('strong', label === '涨跌' ? `${value >= 0 ? '+' : ''}${value.toFixed(4)}%` : fixed(value))); $('stats').append(box); });
   } catch (e) { if (token === historyToken) $('historyStatus').textContent = e.message; }
 }
+function smoothPath(points) {
+  const n = points.length, fmt = v => v.toFixed(2), maxR = 16;
+  let d = `M${fmt(points[0][0])},${fmt(points[0][1])}`;
+  if (n === 2) return `${d} L${fmt(points[1][0])},${fmt(points[1][1])}`;
+  let px = points[0][0], py = points[0][1];
+  for (let i = 1; i < n - 1; i++) {
+    const [x0, y0] = points[i - 1], [x1, y1] = points[i], [x2, y2] = points[i + 1];
+    const l1 = Math.hypot(x1 - x0, y1 - y0), l2 = Math.hypot(x2 - x1, y2 - y1);
+    const t1 = l1 ? Math.min(0.5, maxR / l1) : 0, t2 = l2 ? Math.min(0.5, maxR / l2) : 0;
+    const ax = x1 - (x1 - x0) * t1, ay = y1 - (y1 - y0) * t1;
+    const bx = x1 + (x2 - x1) * t2, by = y1 + (y2 - y1) * t2;
+    if (Math.hypot(ax - px, ay - py) > 0.01) d += ` L${fmt(ax)},${fmt(ay)}`;
+    d += ` Q${fmt(x1)},${fmt(y1)} ${fmt(bx)},${fmt(by)}`;
+    px = bx; py = by;
+  }
+  const [lx, ly] = points[n - 1];
+  if (Math.hypot(lx - px, ly - py) > 0.01) d += ` L${fmt(lx)},${fmt(ly)}`;
+  return d;
+}
 function chart(records,stats) {
   const ns='http://www.w3.org/2000/svg';
   function svg(tag,attrs) {const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;}
   const first=Date.parse(records[0].date),last=Date.parse(records[records.length-1].date),padding=(stats.high-stats.low)*.15 || stats.high*.001;
   const low=stats.low-padding,high=stats.high+padding;
   const points=records.map(r=>[12+(Date.parse(r.date)-first)/(last-first||1)*336,190-(r.rate-low)/(high-low)*165]);
-  // X轴按真实日期间距；不插入周末记录。一个点只绘制圆点。
-  if(points.length>1){const d=points.map(([x,y],i)=>`${i?'L':'M'}${x.toFixed(2)},${y.toFixed(2)}`).join(' ');$('chart').append(svg('path',{d:`${d} L${points[points.length-1][0]},198 L${points[0][0]},198 Z`,fill:'#ef2c73','fill-opacity':'.08'}),svg('path',{d,fill:'none',stroke:'#ef2c73','stroke-width':'2'}));}
+  // X轴按真实日期间距；不插入周末记录。拐点采用限幅凸包内二次贝塞尔平滑过渡（圆润且无过冲）；一个点只绘制圆点。
+  if(points.length>1){const d=smoothPath(points);$('chart').append(svg('path',{d:`${d} L${points[points.length-1][0].toFixed(2)},198 L${points[0][0].toFixed(2)},198 Z`,fill:'#ef2c73','fill-opacity':'.08'}),svg('path',{d,fill:'none',stroke:'#ef2c73','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round'}));}
   else $('chart').append(svg('circle',{cx:points[0][0],cy:points[0][1],r:'3',fill:'#ef2c73'}));
   const title=svg('title',{});title.textContent=`${records[0].base}兑${records[0].quote}，${records[0].date}至${records[records.length-1].date}，最低${stats.low}，最高${stats.high}`;$('chart').prepend(title);
 }

@@ -20,7 +20,7 @@ async function boot(options={}){
    if(options.error)throw new Error('离线且没有缓存');
    return {value:options.snapshots?.[value]||options.snapshot||fixture,fetchedAt:Date.now(),offline:!!options.offline,warning:options.offline?'离线缓存':''};
   }
-  if(action==='intraday')return {value:[{date:'2026-01-02T00:00:00.000Z',base:value.base,quote:value.quote,rate:2},{date:'2026-01-02T12:00:00.000Z',base:value.base,quote:value.quote,rate:3}],offline:false,warning:''};
+  if(action==='intraday')return {value:options.intraday?options.intraday(value):[{date:'2026-01-02T00:00:00.000Z',base:value.base,quote:value.quote,rate:2},{date:'2026-01-02T12:00:00.000Z',base:value.base,quote:value.quote,rate:3}],offline:false,warning:''};
   if(action==='history')return {value:[{date:'2026-01-02',base:value.base,quote:value.quote,rate:Core.convert(1,value.base,value.quote,fixture)}],offline:false,warning:''};
   throw new Error(action);
  };
@@ -65,4 +65,52 @@ test('每次启动主页金额回到设置默认金额：主页改金额后重�
  try{assert.equal(changed.document.querySelector('.row.active .amount').textContent,'10');}finally{await changed.close();}
  const fallback=await boot({config:{...saved,amount:77},settings:{decimals:99}});
  try{assert.equal(fallback.document.querySelector('.row.active .amount').textContent,'100');assert.deepEqual([...fallback.document.querySelectorAll('.row .code')].map(e=>e.textContent),codes);}finally{await fallback.close();}
+});
+
+test('汇率详情走势图采用圆滑二次贝塞尔过渡、圆角衔接且无过冲，保留2点与1点边界',async()=>{
+ const series=[
+  ['2026-01-01T18:00:00.000Z',1.0802],
+  ['2026-01-01T21:00:00.000Z',1.0818],
+  ['2026-01-02T11:00:00.000Z',1.0818],
+  ['2026-01-02T12:00:00.000Z',1.0790],
+  ['2026-01-02T13:00:00.000Z',1.0762],
+  ['2026-01-02T14:00:00.000Z',1.0778],
+  ['2026-01-02T15:00:00.000Z',1.0755],
+  ['2026-01-02T16:00:00.000Z',1.0764],
+ ];
+ const a=await boot({intraday:v=>series.map(([date,rate])=>({date,base:v.base,quote:v.quote,rate}))});
+ try{
+  a.document.querySelector('.swipe.right').click();await tick();
+  assert.equal(a.page,'detail');
+  const paths=[...a.document.querySelectorAll('#chart path')];
+  assert.equal(paths.length,2);
+  const [area,line]=paths,d=line.getAttribute('d');
+  assert.equal(line.getAttribute('stroke-linecap'),'round');
+  assert.equal(line.getAttribute('stroke-linejoin'),'round');
+  assert.doesNotMatch(d,/NaN|Infinity/);
+  const quads=[...d.matchAll(/Q(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)];
+  assert.equal(quads.length,series.length-2);
+  assert.ok(area.getAttribute('d').startsWith(d+' L'));
+  // 所有路径控制点与端点 x 严格非递减、y 严格留在绘图有效区间内（凸包内永不过冲）。
+  const coords=[...d.matchAll(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)].map(m=>[Number(m[1]),Number(m[2])]);
+  assert.ok(coords.length>=series.length);
+  for(let i=0;i<coords.length;i++){
+   const [x,y]=coords[i];
+   assert.ok(x>=11.99&&x<=348.01,`x越界: ${x}`);
+   assert.ok(y>=24.99&&y<=190.01,`y越界: ${y}`);
+   if(i>0)assert.ok(x>=coords[i-1][0]-0.02,`x回退: ${coords[i-1][0]} -> ${x}`);
+  }
+  // 单点历史（默认 history 仅1条）仍绘制圆点不报错
+  a.document.querySelectorAll('#periods button')[2].click();await tick();
+  assert.equal(a.document.querySelectorAll('#chart circle').length,1);
+  assert.equal(a.document.querySelectorAll('#chart path').length,0);
+ }finally{await a.close();}
+ // 两点场景仍正常生成路径
+ const two=await boot();
+ try{
+  two.document.querySelector('.swipe.right').click();await tick();
+  const paths=[...two.document.querySelectorAll('#chart path')];
+  assert.equal(paths.length,2);
+  assert.match(paths[1].getAttribute('d'),/^M[\d.]+,[\d.]+ L[\d.]+,[\d.]+$/);
+ }finally{await two.close();}
 });
