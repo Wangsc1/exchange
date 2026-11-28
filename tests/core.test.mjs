@@ -34,3 +34,13 @@ test('搜索Set查找与原数组查找逐项等价，保留目录顺序且不�
  const lists=[[],codes,[...codes].reverse(),codes.filter((_,i)=>i%2===0),['USD','USD','CNY','UNKNOWN']];
  for(const available of lists){const before=[...available];for(const query of queries){const q=query.trim().toLowerCase();const expected=C.CURRENCIES.filter(c=>available.includes(c.code)&&`${c.code} ${c.name} ${c.region}`.toLowerCase().includes(q));assert.deepEqual(plain(C.search(query,available)),plain(expected));}assert.deepEqual(available,before);}
 });
+
+test('history.keys存储损坏为非数组时自动自愈，不中断历史与日内读取',async()=>{
+ const storage=fakeStorage({'history.keys':{corrupted:true}});
+ const rows=[{date:'2026-01-02',base:'USD',quote:'CNY',rate:7}];
+ const svc=service(storage,async()=>({ok:true,json:async()=>rows}));
+ const r=await svc.history({base:'USD',quote:'CNY',days:30,end:'2026-01-02'});
+ assert.equal(r.offline,false);
+ assert.deepEqual(plain(storage.get('history.keys')),['history.ecb.USD.CNY.30']);
+ assert.throws(()=>C.parseSource('unknown-source',{}),/未知汇率源/);
+});

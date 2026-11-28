@@ -60,7 +60,7 @@ async function run(){
       if(!alive.has(view)||!session?.pages.has(id))return true
       if(m.action==='navigate'&&!session.isActive(id))return true
       session.handle(id,m.action,m.value).then(value=>({ok:true,value}),e=>{if(m.action==='navigate')fail(e);return {ok:false,error:e instanceof Error?e.message:String(e)}}).then(result=>{
-       if(alive.has(view)&&(session?.isActive(id)||m.action==='navigate'))return usingView(view,()=>view.evaluateJavaScript(`window.__exchangeReply(${encode({id:m.id,...result})})`)).catch(fail)
+       if(alive.has(view)&&(session?.pages.has(id)||m.action==='navigate'))return usingView(view,()=>view.evaluateJavaScript(`window.__exchangeReply(${encode({id:m.id,...result})})`)).catch(fail)
       }).catch(fail)
       return true
      })))

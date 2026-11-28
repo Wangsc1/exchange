@@ -4,7 +4,7 @@ const API='https://api.frankfurter.dev/v2'
 const TEXT_SOURCES=new Set(['safe','fed','cbr'])
 const store:Core.CacheStore={get:key=>Storage.get(key),set:(key,value)=>Storage.set(key,value)}
 function recordHistoryKey(key:string){
- const keys=Storage.get<string[]>('history.keys')||[]
+ const raw=Storage.get<unknown>('history.keys'),keys=Array.isArray(raw)?raw.filter((x):x is string=>typeof x==='string'):[]
  const next=[...keys.filter(x=>x!==key),key]
  while(next.length>60){const old=next.shift();if(old)Storage.remove(old)}
  Storage.set('history.keys',next)

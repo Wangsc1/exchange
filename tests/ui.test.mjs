@@ -17,7 +17,7 @@ async function boot(options={}){
   if(action==='save'||action==='saveSettings'){saves.push(plain(value));return plain(value);}
   if(action==='latest'){
    if(options.delayLatest&&value===options.delayLatest)return options.delay;
-   if(options.error)throw new Error('离线且没有缓存');
+   if(options.error||options.errorSources?.includes(value))throw new Error('离线且没有缓存');
    return {value:options.snapshots?.[value]||options.snapshot||fixture,fetchedAt:Date.now(),offline:!!options.offline,warning:options.offline?'离线缓存':''};
   }
   if(action==='intraday')return {value:options.intraday?options.intraday(value):[{date:'2026-01-02T00:00:00.000Z',base:value.base,quote:value.quote,rate:2},{date:'2026-01-02T12:00:00.000Z',base:value.base,quote:value.quote,rate:3}],offline:false,warning:''};
@@ -113,4 +113,35 @@ test('汇率详情走势图采用圆滑二次贝塞尔过渡、圆角衔接且�
   assert.equal(paths.length,2);
   assert.match(paths[1].getAttribute('d'),/^M[\d.]+,[\d.]+ L[\d.]+,[\d.]+$/);
  }finally{await two.close();}
+});
+
+test('离线状态切到无缓存失败源不残留离线缓存字样，同源重刷期间保留已有换算金额不闪空',async()=>{
+ let finish;const delay=new Promise(r=>finish=r);
+ const a=await boot({offline:true,errorSources:['er'],delayLatest:'fawaz-pages',delay});
+ try{
+  assert.match(a.document.getElementById('source').textContent,/离线缓存/);
+  await a.click('settings');await a.click('setting-source');
+  a.document.querySelectorAll('#choiceRows button')[Core.SOURCES.findIndex(s=>s.key==='er')].click();await tick();
+  await a.pop();assert.equal(a.page,'home');
+  assert.match(a.document.getElementById('source').textContent,/暂无数据/);
+  assert.doesNotMatch(a.document.getElementById('source').textContent,/离线缓存/);
+ }finally{finish({value:fixture,offline:false,warning:'',fetchedAt:Date.now()});await a.close();}
+ // 同源重刷进行中不提前清空已有同源快照
+ let finishRefresh,useDelay=false;const refreshPromise=new Promise(r=>finishRefresh=r);
+ const b=await boot({snapshots:{ecb:fixture}});
+ try{
+  const before=b.document.querySelector('.row:not(.active) .amount').textContent;
+  assert.notEqual(before,'—');
+  const origPost=b.window.webkit.messageHandlers.exchange.postMessage;
+  b.window.webkit.messageHandlers.exchange.postMessage=m=>{
+   if(m.action==='latest'&&useDelay){refreshPromise.then(v=>b.window.__exchangeReply({id:m.id,ok:true,value:v}));return;}
+   return origPost(m);
+  };
+  useDelay=true;
+  const realNow=Date.now;Date.now=()=>realNow()+30000;
+  try{Object.defineProperty(b.document,'visibilityState',{value:'visible',configurable:true});b.document.dispatchEvent(new b.window.Event('visibilitychange'));}finally{Date.now=realNow;}
+  assert.equal(b.document.querySelector('.row:not(.active) .amount').textContent,before);
+  finishRefresh({value:fixture,offline:false,warning:'',fetchedAt:Date.now()});await tick();
+  assert.equal(b.document.querySelector('.row:not(.active) .amount').textContent,before);
+ }finally{await b.close();}
 });

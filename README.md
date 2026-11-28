@@ -1,10 +1,12 @@
 # 汇率
 
-面向 **iPhone Scripting App**的法币参考汇率工具。当前 **1.5.12**。仅供参考，不是实时成交价、银行或银行卡结算报价。支持约160种法币，另含少量加密货币与贵金属（仅开源源提供，非央行汇率）。
+面向 **iPhone Scripting App**的法币参考汇率工具。当前 **1.5.13**。仅供参考，不是实时成交价、银行或银行卡结算报价。支持约160种法币，另含少量加密货币与贵金属（仅开源源提供，非央行汇率）。
 
 ## 一键导入
 
 **[点此一键导入「汇率」到 Scripting](https://scripting.fun/import_scripts?urls=["https%3A%2F%2Fgithub.com%2FWangsc1%2Fexchange"])**（需在 iPhone 上用已安装 Scripting 的设备打开；导入后更新可在 Scripting 中长按脚本选择更新）。
+
+1.5.13修复修改「货币默认值」保存期间触发系统返回时的主页金额同步竞态、无快照时的离线标志残留、前台切回静默重刷闪烁、详情恢复重复拉取及栈底父页在途请求回传；加固历史缓存键列表与周期入参校验，同步Frankfurter源署名与文档说明。
 
 1.5.12将汇率详情走势图改为限幅凸包内二次贝塞尔圆滑过渡并启用圆角线条衔接，消除折线尖角且保留平直区间、不产生过冲失真。
 
@@ -51,7 +53,7 @@
 - **货币默认值**：1/10/100/1,000/10,000，默认100；影响启动时主页金额、后续基准点击、详情基准金额、恢复列表及AC/删空，不擅自改动正在输入的金额。
 - **小数点位数**：设置→「小数点设置」→「法定货币」。新选项仅无（0）/2/4/6/8位，行高64px、标签17px、灰色示例14px（`1,234`、`1,234.00`等）、右侧对勾，无卡片边框。保存后返回小数点设置，当前值即时同步。旧合法0–8位（含奇数）保留至主动新选，默认仍2位，不静默重置。主页/详情金额及最高最低平均按该位数显示，涨跌百分比仍4位。
 - **恢复默认币种列表**需confirm二次确认，恢复默认六币、基准CNY和当前默认金额，不重置其余设置或缓存。
-- 设置底部「汇率 版本 1.5.10」来自core.ts VERSION。
+- 设置底部「汇率 版本 1.5.13」来自core.ts VERSION。
 
 没有当地货币开关：Intl/navigator.language不能可靠读取系统货币，故不猜测、不修改配置。没有更多设置，不扩大行情范围；加密货币与贵金属只在所选来源提供时出现。
 
@@ -72,7 +74,7 @@
 | amcm | Frankfurter AMCM：`/rates?providers=AMCM&base=EUR` | 澳门金管局银行间中间价，含澳门币，约18种。 |
 | mas | Frankfurter MAS：`/rates?providers=MAS&base=EUR` | 新加坡金管局汇率，约22种。 |
 | er | `https://open.er-api.com/v6/latest/EUR` | ExchangeRate-API开放端点，166币种、每日更新；[免费说明](https://www.exchangerate-api.com/docs/free)允许个人/商业换算与缓存，要求署名/限频，禁止再分发原始数据。设置页永久提供方链接，无原始数据下载；一小时内最多尝试一次（含失败）。[条款](https://www.exchangerate-api.com/terms)。 |
-| fawaz-cdn | `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/eur.json` | [开源项目](https://github.com/fawazahmed0/exchange-api)免费、每日更新，[CC0](https://github.com/fawazahmed0/exchange-api/blob/main/LICENSE)。CDN日期可滞后，原始小写代码含加密/金属/旧币，生产仅法币白名单。 |
+| fawaz-cdn | `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/eur.json` | [开源项目](https://github.com/fawazahmed0/exchange-api)免费、每日更新，[CC0](https://github.com/fawazahmed0/exchange-api/blob/main/LICENSE)。CDN日期可滞后，原始小写代码，仅保留 `CURRENCIES` 目录内的法币及8种加密货币、4种贵金属。 |
 | fawaz-pages | `https://latest.currency-api.pages.dev/v1/currencies/eur.json` | 同一开源项目Cloudflare端点，每日数据；与CDN独立选择/缓存，可能日期不同，不混合报价。 |
 | float | `https://www.floatrates.com/daily/eur.json` | [官方免费JSON feeds](https://www.floatrates.com/json-feeds.html)明确邀请使用，称每12小时更新；146报价，EUR请求基准按1补入，解析字符串汇率/GMT日期。未发现额外公开商业授权条款，免费依据为官方免费feeds，未来政策可能变更。 |
 | safe | [国家外汇管理局人民币中间价](https://www.safe.gov.cn/safe/rmbhlzjj/index.html)，官网内嵌 `https://www.safe.gov.cn/AppStructured/hlw/RMBQuery.do` | 官网备注明确来源为中国外汇交易中心；工作日更新。直接读官方HTML表，结构变更/访问拦截时仅退本源缓存。**不是银行交易买卖价**。[SAFE法律声明](https://www.safe.gov.cn/safe/flsm/index.html)：禁止商业性转载，非商业转载需许可并署名。未证明获得再分发许可，不将公开可访问解释为无限商业授权。 |
@@ -139,7 +141,7 @@ Frankfurter免费API仍遵守各提供方条款。不保证SLA和交易准确性
 
 使用当前Scripting App。[一键导入](https://scripting.fun/import_scripts?urls=["https%3A%2F%2Fgithub.com%2FWangsc1%2Fexchange"])；更新用 **Scripting自带长按更新或一键导入**，保留 `script.json.remoteResource.url`，无应用内更新、无update.ts。
 
-本地导入需 `script.json`、`index.tsx`、`navigation.ts`、`core.ts`、`service.ts`及完整 `web/`。core/script/version三处同步1.5.10，version.json保留中文摘要和文件清单。
+本地导入需 `script.json`、`index.tsx`、`navigation.ts`、`core.ts`、`service.ts`及完整 `web/`。core/script/version三处同步1.5.13，version.json保留中文摘要和文件清单。
 
 ## 开发与验证
 

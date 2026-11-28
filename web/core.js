@@ -335,7 +335,7 @@ async function cached(store, key, load, validate) {
         }
     }
 }
-exports.VERSION = '1.5.12';
+exports.VERSION = '1.5.13';
 function parseYahoo(data) {
     const r = data?.chart?.result?.[0];
     const ts = r?.timestamp, close = r?.indicators?.quote?.[0]?.close;
@@ -446,7 +446,7 @@ function parseSource(key, data) {
         date = d?.date;
         raw = d?.eur;
     }
-    else {
+    else if (key === 'float') {
         if (!d || typeof d !== 'object' || Array.isArray(d))
             throw new Error('FloatRates 数据格式异常');
         raw = { EUR: 1 };
@@ -466,6 +466,8 @@ function parseSource(key, data) {
             raw[c.code] = typeof r.rate === 'string' && r.rate.trim() ? Number(r.rate) : r.rate;
         }
     }
+    else
+        throw new Error('未知汇率源');
     if (!raw || typeof raw !== 'object')
         throw new Error('汇率数据格式异常');
     const rates = {};

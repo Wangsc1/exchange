@@ -27,7 +27,7 @@ let choiceField='source', choiceTitle='换算汇率源', needsRefresh=false;
 function mount(){
  for(const id of PAGE_IDS)$(id).classList.toggle('hidden',id!==page);
  render();
- if(page==='detail'&&snapshot)renderDetail();
+ if(page==='detail'&&snapshot&&!needsRefresh)renderDetail();
  if(page==='selector'){$('selectTitle').textContent=selection?.kind==='base'?'选择基准币种':selection?.kind==='quote'?'选择目标币种':'切换货币';renderSelector();scrollToSelected();}
  if(page==='menu')renderSettings();
  if(page==='choices')renderChoices(choiceField,choiceTitle);
@@ -37,7 +37,7 @@ function mount(){
 }
 // 所有正式子页由原生navigationDestination push/pop；兼容回退仍可独立运行。
 function sharedState(){return {config,settings,snapshot,expr,fresh,edited,offline,warning,fetchedAt,selection,detailBase,detailQuote,detailAmount,period,choiceField,choiceTitle,needsRefresh:needsRefresh||busy};}
-function applyState(s){if(!s)return;config=Core.normalizeConfig(s.config);settings=Core.normalizeSettings(s.settings);snapshot=s.snapshot?Core.validateSnapshot(s.snapshot):null;expr=s.expr??numberText(config.amount);fresh=s.fresh??true;edited=!!s.edited;offline=!!s.offline;warning=s.warning||'';fetchedAt=s.fetchedAt||null;selection=s.selection||null;detailBase=s.detailBase||'CNY';detailQuote=s.detailQuote||'USD';detailAmount=s.detailAmount??settings.defaultAmount;period=s.period||1;choiceField=s.choiceField||'source';choiceTitle=s.choiceTitle||'换算汇率源';needsRefresh=!!s.needsRefresh;}
+function applyState(s){if(!s)return;config=Core.normalizeConfig(s.config);settings=Core.normalizeSettings(s.settings);snapshot=s.snapshot?Core.validateSnapshot(s.snapshot):null;expr=s.expr??numberText(config.amount);fresh=s.fresh??true;edited=!!s.edited;offline=!!s.offline;warning=s.warning||'';fetchedAt=s.fetchedAt||null;selection=s.selection||null;detailBase=s.detailBase||'CNY';detailQuote=s.detailQuote||'USD';detailAmount=s.detailAmount??settings.defaultAmount;period=Core.PERIODS.some(p=>p.days===s.period)?s.period:1;choiceField=s.choiceField||'source';choiceTitle=s.choiceTitle||'换算汇率源';needsRefresh=!!s.needsRefresh;}
 function publish(){if(NATIVE&&ready&&active){try{Promise.resolve(window.webkit.messageHandlers.exchange.postMessage({id:0,action:'state',value:sharedState()})).catch(()=>{});}catch{}}}
 window.__exchangePause=()=>{active=false;refreshToken++;historyToken++;if(busy){busy=false;needsRefresh=true;}};
 window.__exchangeResume=s=>{refreshToken++;historyToken++;busy=false;active=true;navigating=false;applyState(s);mount();if(page==='detail'&&(!snapshot||needsRefresh)){needsRefresh=false;refresh().then(()=>{if(snapshot&&active&&page==='detail')renderDetail();});}};
@@ -143,9 +143,9 @@ function render() {
 async function refresh() {
   if(!active)return;
   const token = ++refreshToken, key = settings.source; busy = true;
-  snapshot = null; warning = ''; render();
-  try { const r = await bridge('latest', key); if(token !== refreshToken)return; snapshot = Core.validateSnapshot(r.value); offline = r.offline; warning = r.warning; fetchedAt = r.fetchedAt || null; const missing=config.codes.filter(c=>!snapshot.rates[c]);if(missing.length){const note='本源不覆盖已选 '+missing.join('/')+'，保留配置不自动折算，请切换缺失行或换源';warning=[warning,note].filter(Boolean).join('；');} if (warning) toast(warning); }
-  catch (e) { if(token !== refreshToken)return; warning = e.message; toast(e.message); }
+  warning = ''; if (!snapshot) offline = false; render();
+  try { const r = await bridge('latest', key); if(token !== refreshToken)return; snapshot = Core.validateSnapshot(r.value); offline = !!r.offline; warning = r.warning || ''; fetchedAt = r.fetchedAt || null; const missing=config.codes.filter(c=>!snapshot.rates[c]);if(missing.length){const note='本源不覆盖已选 '+missing.join('/')+'，保留配置不自动折算，请切换缺失行或换源';warning=[warning,note].filter(Boolean).join('；');} if (warning) toast(warning); }
+  catch (e) { if(token !== refreshToken)return; snapshot = null; offline = false; warning = e.message; toast(e.message); }
   finally { if(token === refreshToken){busy = false; render(); renderSettings();} }
 }
 
@@ -255,7 +255,7 @@ function renderDetail() {
 }
 function timeLabel(date) { if (date.length <= 10) return date; const d = new Date(date), p = n => String(n).padStart(2, '0'); return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
 async function loadHistory() {
-  const token = ++historyToken, base = detailBase, quote = detailQuote, selected = Core.PERIODS.find(p => p.days === period);
+  const token = ++historyToken, base = detailBase, quote = detailQuote, selected = Core.PERIODS.find(p => p.days === period) || Core.PERIODS[0];
   $('chart').replaceChildren(); $('stats').replaceChildren(); $('chartDates').replaceChildren(); $('historyStatus').textContent = selected.intraday ? '正在读取日内行情…' : '正在读取真实日历史…';
   try {
     let records, result;
@@ -338,7 +338,7 @@ async function updateSettings(field,value){
  if(settingsSaving)return;settingsSaving=true;
  const buttons=[...document.querySelectorAll('#settingRows button, #choiceRows button, #decimalChoiceRows button')];buttons.forEach(b=>b.disabled=true);
  const origin=page,next={...settings,[field]:value};
- try{await bridge('saveSettings',next);settings=Core.normalizeSettings(next);if(field==='defaultAmount')restoreDefaultAmount();renderSettings();render();if(field==='source'){snapshot=null;fetchedAt=null;needsRefresh=true;if(page===origin&&origin==='choices')show('menu','back');else{needsRefresh=false;await refresh();if(page==='detail'&&snapshot)renderDetail();}}else if(page===origin&&page==='decimalChoices'){show('decimalSettings','back');}else if(page===origin&&page==='choices')show('menu','back');}
+ try{await bridge('saveSettings',next);settings=Core.normalizeSettings(next);if(field==='defaultAmount')restoreDefaultAmount();renderSettings();render();if(field==='source'){snapshot=null;offline=false;warning='';fetchedAt=null;needsRefresh=true;if(page===origin&&origin==='choices')show('menu','back');else{needsRefresh=false;await refresh();if(page==='detail'&&snapshot)renderDetail();}}else if(page===origin&&page==='decimalChoices'){show('decimalSettings','back');}else if(page===origin&&page==='choices')show('menu','back');}
  catch(e){toast(e.message);}
  finally{settingsSaving=false;buttons.forEach(b=>b.disabled=false);}
 }

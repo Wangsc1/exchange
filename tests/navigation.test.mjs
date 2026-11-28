@@ -81,3 +81,20 @@ test('设置货币默认值后从设置逐级返回，主页基准金额无需�
  a.window.__exchangeOpenSettings();await tick();await a.click('setting-defaultAmount');a.document.querySelectorAll('#choiceRows button')[3].click();await tick();assert.equal(a.page,'menu');await a.pop();assert.equal(a.page,'home');
  assert.equal(a.document.querySelector('.row.active .amount').textContent,'1000');assert.equal(a.saves.filter(v=>v.codes).at(-1).amount,1000);assert.equal(a.session.state.config.amount,1000);assert.equal(a.session.state.expr,'1000');
 }finally{await a.close();}});
+
+test('修改货币默认值保存期间触发系统pop返回主页，完成后主页金额与持久化同步为新默认值',async()=>{
+ let finish;const saveDelay=new Promise(r=>finish=r);const a=await boot({saveDelay});
+ try{
+  key(a,'5');await tick();assert.equal(a.document.getElementById('rows').classList.contains('edited'),true);
+  a.window.__exchangeOpenSettings();await tick();
+  await a.click('setting-defaultAmount');
+  a.document.querySelectorAll('#choiceRows button')[3].click();await tick();
+  // saveSettings 尚未完成时连续系统返回至主页
+  await a.pop();await a.pop();assert.equal(a.page,'home');
+  finish();await tick();await tick();
+  assert.equal(a.document.querySelector('.row.active .amount').textContent,'1000');
+  assert.equal(a.document.getElementById('rows').classList.contains('edited'),false);
+  assert.equal(a.session.state.config.amount,1000);
+  assert.equal(a.saves.filter(v=>v.codes).at(-1).amount,1000);
+ }finally{finish();await a.close();}
+});

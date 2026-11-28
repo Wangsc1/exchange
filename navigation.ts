@@ -49,7 +49,16 @@ export class NavigationSession {
   if(action==='save'||action==='saveSettings'){
    if(this.state){
     if(action==='save')this.state.config=result
-    else {const old=this.state.settings?.source;this.state.settings=result;if(old!==(result as any)?.source){this.state.snapshot=null;this.state.needsRefresh=true;this.state.fetchedAt=null}}
+    else {
+     const prev=this.state.settings,next=result as Record<string,any>
+     this.state.settings=next
+     if(prev?.source!==next?.source){this.state.snapshot=null;this.state.offline=false;this.state.warning='';this.state.needsRefresh=true;this.state.fetchedAt=null}
+     if(!this.isActive(id)&&prev?.defaultAmount!==next?.defaultAmount&&typeof next?.defaultAmount==='number'&&this.state.config){
+      const nextConfig={...this.state.config,codes:[...this.state.config.codes],amount:next.defaultAmount}
+      this.state.config=nextConfig;this.state.expr=String(next.defaultAmount);this.state.fresh=true;this.state.edited=false
+      try{await this.adapter.request('save',nextConfig)}catch{}
+     }
+    }
    }
    if(!this.isActive(id)&&this.state&&!this.closed){const current=this.pages.get(this.activeId);if(current)await this.adapter.sync(current.controller,this.state)}
   }
