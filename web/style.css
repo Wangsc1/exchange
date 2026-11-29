@@ -39,8 +39,8 @@ header button{min-height:44px;font-size:16px;padding:0 9px}
 .swipe.left{left:0;background:linear-gradient(135deg,#4d80f7,#3b6ae0);color:#fff}
 .swipe.right{right:0;background:linear-gradient(135deg,#58bfc0,#3ea5a7);color:#fff}
 
-#source{min-height:36px;padding:6px 18px;font-size:11px;color:#8e949d;display:flex;align-items:center;line-height:1.4;flex-shrink:0;border-top:1px solid var(--line)}
-.expression{height:38px;display:flex;align-items:center;background:var(--kb);border-top:1px solid var(--kbline);padding:0 12px 0 18px;font-size:12.5px;font-weight:300;color:#9ca2ab;gap:8px;font-variant-numeric:tabular-nums}
+#source{min-height:36px;padding:6px 18px;font-size:11px;color:#8e949d;display:flex;align-items:center;line-height:1.4;flex-shrink:0}
+.expression{height:38px;display:flex;align-items:center;background:var(--kb);padding:0 12px 0 18px;font-size:12.5px;font-weight:300;color:#9ca2ab;gap:8px;font-variant-numeric:tabular-nums}
 .expression span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .expression button{height:26px;padding:0 11px;border-radius:7px;font-size:13px;font-weight:500;color:#d6dbe2;background:rgba(255,255,255,.08);display:inline-flex;align-items:center;justify-content:center;transition:background-color .14s ease,transform .12s ease}
 .expression button:active{transform:scale(.95);background:rgba(255,255,255,.15)}
@@ -48,9 +48,8 @@ header button{min-height:44px;font-size:16px;padding:0 9px}
 #equals:active{opacity:.85;background:var(--accent)}
 
 #keyboard{color:var(--kbfg);padding-bottom:env(safe-area-inset-bottom);flex:1;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr);background:var(--kb);min-height:160px}
-#keyboard button{font-size:27px;font-weight:300;touch-action:manipulation;border-top:1px solid var(--kbline);transition:background-color .12s ease;font-variant-numeric:tabular-nums}
-#keyboard button:not(:nth-child(4n+1)){border-left:1px solid var(--kbline)}
-#keyboard button:nth-child(4n){background:var(--kb-op);color:var(--kb-op-fg);font-size:29px}
+#keyboard button{font-size:27px;font-weight:300;touch-action:manipulation;transition:background-color .12s ease;font-variant-numeric:tabular-nums}
+#keyboard button:nth-child(4n){border-left:1px solid var(--kbline);background:var(--kb-op);color:var(--kb-op-fg);font-size:29px}
 #keyboard button:nth-child(15){font-size:22px;color:#9ca2ab}
 #keyboard button:active{background:var(--kbpress)}
 
@@ -70,11 +69,10 @@ header button{min-height:44px;font-size:16px;padding:0 9px}
 #historyStatus{min-height:24px;margin:0 16px 4px;font-size:11.5px}
 #chart{width:calc(100% - 24px);height:auto;max-height:260px;margin:0 12px;display:block}
 #chartDates{display:flex;justify-content:space-between;padding:2px 22px 0;font-size:11px;font-variant-numeric:tabular-nums}
-#stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:18px 16px 8px;text-align:left}
+#stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:18px 16px 24px;text-align:left}
 #stats>div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 15px;min-width:0}
 #stats label{color:var(--muted);font-size:11.5px;display:block;margin-bottom:6px;letter-spacing:.02em}
 #stats strong{font-size:21px;font-weight:300;font-variant-numeric:tabular-nums;display:block;overflow-wrap:anywhere;line-height:1.2}
-footer{color:#7e848d;font-size:11px;line-height:1.75;text-align:left;margin:14px 16px 24px;padding-top:14px;border-top:1px solid var(--line)}
 
 /* 货币选择页 */
 #selector{height:100vh;height:100dvh;display:flex;flex-direction:column;position:relative}
@@ -125,7 +123,7 @@ footer{color:#7e848d;font-size:11px;line-height:1.75;text-align:left;margin:14px
 #toast{position:fixed;z-index:10;bottom:calc(20px + env(safe-area-inset-bottom));left:16px;right:16px;padding:13px 16px;background:var(--toast-bg);color:#fff;border:1px solid var(--toast-border);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:12px;font-size:13px;line-height:1.5;box-shadow:0 8px 28px rgba(0,0,0,.28)}
 
 /* 浅色模式 */
-@media(prefers-color-scheme:light){:root{--check:#14181b;--bg:#fff;--fg:#14181b;--sel:#f2f4f7;--card:#f5f6f8;--card-hi:#fff;--line:rgba(20,24,27,.08);--press:rgba(20,24,27,.04);--accent:#2c9fa1;--kb:#262a31;--kbfg:#edf0f3;--kbline:rgba(255,255,255,.09);--kbpress:#363b44;--kb-op:#20242b;--kb-op-fg:#78d6d7;--muted:#8a9099;--chart-grid:rgba(20,24,27,.08);--index-bg:rgba(242,244,247,.82);--toast-bg:rgba(28,32,38,.92);--toast-border:rgba(255,255,255,.12);--danger:#d94848;--shadow:0 1px 4px rgba(20,24,27,.1)}.expression{color:#b8bec7}.expression button{color:#e5e9ef;background:rgba(255,255,255,.1)}#equals{background:#58bfc0;color:#052122}#keyboard button:nth-child(15){color:#aeb4bd}#stats label,.muted,#source,.name,footer{color:#828891}.groupTitle{color:#6b717a}.currency .labels small{color:#8d949d}.toggle{border-color:#4d5157}.toggleDot{background:#4d5157}.toggle.on{background:#4d5157}.toggle.on .toggleDot{background:#fff}}
+@media(prefers-color-scheme:light){:root{--check:#14181b;--bg:#fff;--fg:#14181b;--sel:#f2f4f7;--card:#f5f6f8;--card-hi:#fff;--line:rgba(20,24,27,.08);--press:rgba(20,24,27,.04);--accent:#2c9fa1;--kb:#262a31;--kbfg:#edf0f3;--kbline:rgba(255,255,255,.09);--kbpress:#363b44;--kb-op:#20242b;--kb-op-fg:#78d6d7;--muted:#8a9099;--chart-grid:rgba(20,24,27,.08);--index-bg:rgba(242,244,247,.82);--toast-bg:rgba(28,32,38,.92);--toast-border:rgba(255,255,255,.12);--danger:#d94848;--shadow:0 1px 4px rgba(20,24,27,.1)}.expression{color:#b8bec7}.expression button{color:#e5e9ef;background:rgba(255,255,255,.1)}#equals{background:#58bfc0;color:#052122}#keyboard button:nth-child(15){color:#aeb4bd}#stats label,.muted,#source,.name{color:#828891}.groupTitle{color:#6b717a}.currency .labels small{color:#8d949d}.toggle{border-color:#4d5157}.toggleDot{background:#4d5157}.toggle.on{background:#4d5157}.toggle.on .toggleDot{background:#fff}}
 
 /* 小屏与减弱动态效果 */
 @media(max-height:650px){#rows{min-height:228px;height:47%}header{height:44px}.amount{font-size:22px}#keyboard{min-height:140px}#keyboard button{font-size:24px}#source{min-height:32px}.expression{height:34px}}

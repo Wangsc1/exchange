@@ -245,12 +245,11 @@ function renderDetail() {
   const b = element('button', `${Core.flag(base.country)} ${numberText(detailAmount)} ${detailBase}`), q = element('button', `${Core.flag(quote.country)} ${detailQuote} ▾`);
   b.onclick = () => openSelector({kind:'base',back:'detail'}); q.onclick = () => openSelector({kind:'quote',back:'detail'});
   $('pair').append(b, element('span',' → ','pairArrow'), q);
-  if(!snapshot.rates[detailBase]||!snapshot.rates[detailQuote]){ $('bigAmount').textContent='—';$('detailSource').textContent='当前源没有所选币种汇率，请更换币种或源；没有混入其他来源。';$('historyStatus').textContent='当前币种不可换算';$('chart').replaceChildren();$('stats').replaceChildren();$('chartDates').replaceChildren();return; }
+  if(!snapshot.rates[detailBase]||!snapshot.rates[detailQuote]){ $('bigAmount').textContent='—';$('historyStatus').textContent='当前源没有所选币种汇率，请更换币种或源';$('chart').replaceChildren();$('stats').replaceChildren();$('chartDates').replaceChildren();return; }
   $('bigAmount').textContent = formatted(Core.convert(detailAmount, detailBase, detailQuote, snapshot));
   const periodsFrag = document.createDocumentFragment();
   Core.PERIODS.forEach(p => { const button = element('button',p.label,p.days === period ? 'active' : ''); button.onclick = () => { period = p.days; renderDetail(); }; periodsFrag.append(button); });
   $('periods').replaceChildren(periodsFrag);
-  $('detailSource').textContent = `换算来源：${Core.SOURCE_MAP.get(settings.source).name}；${snapshot.date}。历史走势：ECB（1月及以上）；24时/7天：Yahoo Finance 非官方日内行情。仅供参考，非交易或银行报价。`;
   loadHistory();
 }
 function timeLabel(date) { if (date.length <= 10) return date; const d = new Date(date), p = n => String(n).padStart(2, '0'); return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
