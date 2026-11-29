@@ -244,7 +244,7 @@ function renderDetail() {
   const base = currency(detailBase), quote = currency(detailQuote); $('pair').replaceChildren();
   const b = element('button', `${Core.flag(base.country)} ${numberText(detailAmount)} ${detailBase}`), q = element('button', `${Core.flag(quote.country)} ${detailQuote} ▾`);
   b.onclick = () => openSelector({kind:'base',back:'detail'}); q.onclick = () => openSelector({kind:'quote',back:'detail'});
-  $('pair').append(b, element('span',' → '), q);
+  $('pair').append(b, element('span',' → ','pairArrow'), q);
   if(!snapshot.rates[detailBase]||!snapshot.rates[detailQuote]){ $('bigAmount').textContent='—';$('detailSource').textContent='当前源没有所选币种汇率，请更换币种或源；没有混入其他来源。';$('historyStatus').textContent='当前币种不可换算';$('chart').replaceChildren();$('stats').replaceChildren();$('chartDates').replaceChildren();return; }
   $('bigAmount').textContent = formatted(Core.convert(detailAmount, detailBase, detailQuote, snapshot));
   const periodsFrag = document.createDocumentFragment();
@@ -297,10 +297,24 @@ function chart(records,stats) {
   const first=Date.parse(records[0].date),last=Date.parse(records[records.length-1].date),padding=(stats.high-stats.low)*.15 || stats.high*.001;
   const low=stats.low-padding,high=stats.high+padding;
   const points=records.map(r=>[12+(Date.parse(r.date)-first)/(last-first||1)*336,190-(r.rate-low)/(high-low)*165]);
+  const root=$('chart');
+  // 极淡参考网格线与面积垂直渐变
+  const defs=svg('defs',{}),grad=svg('linearGradient',{id:'chartGrad',x1:'0',y1:'0',x2:'0',y2:'1'});
+  grad.append(svg('stop',{offset:'0%','stop-color':'#ef2c73','stop-opacity':'.24'}),svg('stop',{offset:'100%','stop-color':'#ef2c73','stop-opacity':'0'}));
+  defs.append(grad); root.append(defs);
+  for(const y of [25,107.5,190])root.append(svg('line',{x1:'12',y1:String(y),x2:'348',y2:String(y),stroke:'var(--chart-grid)','stroke-width':'1','stroke-dasharray':'2 4'}));
   // X轴按真实日期间距；不插入周末记录。拐点采用限幅凸包内二次贝塞尔平滑过渡（圆润且无过冲）；一个点只绘制圆点。
-  if(points.length>1){const d=smoothPath(points);$('chart').append(svg('path',{d:`${d} L${points[points.length-1][0].toFixed(2)},198 L${points[0][0].toFixed(2)},198 Z`,fill:'#ef2c73','fill-opacity':'.08'}),svg('path',{d,fill:'none',stroke:'#ef2c73','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round'}));}
-  else $('chart').append(svg('circle',{cx:points[0][0],cy:points[0][1],r:'3',fill:'#ef2c73'}));
-  const title=svg('title',{});title.textContent=`${records[0].base}兑${records[0].quote}，${records[0].date}至${records[records.length-1].date}，最低${stats.low}，最高${stats.high}`;$('chart').prepend(title);
+  if(points.length>1){
+    const d=smoothPath(points),end=points[points.length-1];
+    root.append(
+      svg('path',{d:`${d} L${end[0].toFixed(2)},198 L${points[0][0].toFixed(2)},198 Z`,fill:'url(#chartGrad)'}),
+      svg('path',{d,fill:'none',stroke:'#ef2c73','stroke-width':'2.2','stroke-linecap':'round','stroke-linejoin':'round'}),
+      svg('circle',{cx:end[0].toFixed(2),cy:end[1].toFixed(2),r:'6',fill:'#ef2c73','fill-opacity':'.22'}),
+      svg('circle',{cx:end[0].toFixed(2),cy:end[1].toFixed(2),r:'3',fill:'#ef2c73'})
+    );
+  }
+  else root.append(svg('circle',{cx:points[0][0],cy:points[0][1],r:'3.5',fill:'#ef2c73'}));
+  const title=svg('title',{});title.textContent=`${records[0].base}兑${records[0].quote}，${records[0].date}至${records[records.length-1].date}，最低${stats.low}，最高${stats.high}`;root.prepend(title);
 }
 async function start(){
  if(NATIVE)document.body.classList.add('nativeNavigation');
