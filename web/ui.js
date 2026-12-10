@@ -178,7 +178,10 @@ function renderLetterIndex(letters, targets) {
 }
 function jumpLetter(clientY) {
   const box = $('letterIndex'), letters = box._letters || []; if (!letters.length) return;
-  const r = box.getBoundingClientRect(), i = Math.max(0, Math.min(letters.length - 1, Math.floor((clientY - r.top) / r.height * letters.length)));
+  const top = box.firstElementChild.getBoundingClientRect().top;
+  const height = box.lastElementChild.getBoundingClientRect().bottom - top;
+  if (height <= 0) return;
+  const i = Math.max(0, Math.min(letters.length - 1, Math.floor((clientY - top) / height * letters.length)));
   const target = box._targets?.get(letters[i].key);
   if (target) $('currencyList').scrollTop = target.offsetTop;
   $('letterBubble').textContent = letters[i].label; $('letterBubble').classList.remove('hidden');
@@ -209,7 +212,12 @@ function renderSelector() {
   const currentSelected = selectedCode(), configSet = new Set(config.codes);
   const frag = document.createDocumentFragment(), targets = new Map();
   for (const [title, items, key] of groups) {
-    const heading = element('div', title, 'groupTitle'); heading.dataset.key = key; targets.set(key, heading); frag.append(heading);
+    // 吸顶标题的 offsetTop 会随滚动变化，用普通流中的空锚点定位。
+    if (!searching) {
+      const anchor = element('div', undefined, 'groupAnchor');
+      anchor.setAttribute('aria-hidden', 'true'); targets.set(key, anchor); frag.append(anchor);
+    }
+    const heading = element('div', title, 'groupTitle'); heading.dataset.key = key; frag.append(heading);
     for (const c of items) {
       const b = element('button', undefined, 'currency'), labels = element('span', undefined, 'labels');
       labels.append(element('span', c.name), element('small', c.code + ' · ' + c.region + (Core.NON_FIAT[c.code] ? '（非央行行情）' : '')));

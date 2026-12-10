@@ -145,3 +145,29 @@ test('离线状态切到无缓存失败源不残留离线缓存字样，同源�
   assert.equal(b.document.querySelector('.row:not(.active) .amount').textContent,before);
  }finally{await b.close();}
 });
+
+test('币种索引以非吸顶锚点跳转，点击和拖动使用实际字母区域',async()=>{
+ const a=await boot();
+ try{
+  a.document.querySelector('.swipe.left').click();await tick();
+  const list=a.document.getElementById('currencyList'),index=a.document.getElementById('letterIndex'),bubble=a.document.getElementById('letterBubble');
+  const letters=[...index.children];
+  index.getBoundingClientRect=()=>({top:94,height:letters.length*14+12});
+  letters.forEach((letter,i)=>{letter.getBoundingClientRect=()=>({top:100+i*14,bottom:114+i*14});});
+  const clickAt=(type,label)=>{
+   const i=letters.findIndex(el=>el.textContent===label);assert.ok(i>=0);
+   index.dispatchEvent(new a.window.PointerEvent(type,{clientY:100+i*14+1,pointerId:1}));
+  };
+  for(const [key,y] of [['common',0],['M',220],['Y',720]]){
+   const heading=list.querySelector(`.groupTitle[data-key="${key}"]`),anchor=heading.previousElementSibling;
+   assert.ok(anchor.classList.contains('groupAnchor'));
+   Object.defineProperty(anchor,'offsetTop',{value:y});
+   Object.defineProperty(heading,'offsetTop',{get:()=>list.scrollTop});
+  }
+  list.scrollTop=720;
+  for(const [type,letter,y] of [['pointerdown','M',220],['pointermove','Y',720],['pointermove','#',0]]){
+   clickAt(type,letter);assert.equal(list.scrollTop,y);assert.equal(bubble.textContent,letter);
+  }
+  clickAt('pointerup','#');assert.ok(bubble.classList.contains('hidden'));
+ }finally{await a.close();}
+});
