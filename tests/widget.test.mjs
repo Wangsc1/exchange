@@ -29,13 +29,13 @@ test('六周期调用真实业务路径，报价和走势分别回退，缺报�
  assert.equal((await slow.widgetData(config,'ecb',true,false,5)).records.length,3);
  assert.equal(slow.cachedWidget({...config,base:'JPY'},'ecb',true).records.length,0);
 });
-async function render(family,rows){
+async function render(family,rows,settings={}){
  const host=Object.fromEntries(['Button','HStack','VStack','Text','SVG','Spacer','Image','RoundedRectangle'].map(x=>[x,x]));
  let done;const output=new Promise(r=>done=r);
  host.Widget={family,displaySize:{width:330},present:(view,options)=>done({view,options})};
  const React={createElement(type,props,...children){return typeof type==='function'?type({...props,children}):{type,props,children}}};
- const svc={readSettings:()=>({source:'ecb'}),readWidget:()=>config,widgetData:async(w,source,trend)=>{
-  if(!rows)throw Error('offline');return {config:w,source,rate:7,date:fixture.date,records:trend?rows:[]};
+ const svc={readSettings:()=>({...Core.normalizeSettings(null),...settings}),readWidget:()=>config,widgetData:async(w,source,trend)=>{
+  if(!rows)throw Error('offline');return {snapshot:fixture,config:w,source,rate:7,date:fixture.date,records:trend?rows:[]};
  }};
  loadTS('widget.tsx',{scripting:host,'./app_intents':{SwapExchangePair:s=>s},'./core':Core,'./service':svc},{React});
  const {view,options}=await output;assert.equal(options.reloadPolicy.policy,'after');
@@ -46,12 +46,26 @@ async function render(family,rows){
  if(rows&&family==='systemLarge')assert.equal(content.children[0].children[1].children[2].props.frame.height,6);
  assert.ok(Math.abs(+options.reloadPolicy.date-Date.now()-3600000)<1000);return JSON.stringify(view);
 }
-test('主屏三尺寸真实 JSX：圆滑蓝线、涨跌、金额表、缺数据提示',async()=>{
- const small=await render('systemSmall',records);assert.match(small,/7\.00/);assert.doesNotMatch(small,/svg|Button/);
+test('主屏三尺寸真实 JSX：圆滑蓝线、涨跌、详情统计、缺数据提示',async()=>{
+ const small=await render('systemSmall',records);assert.match(small,/700\.00/);assert.doesNotMatch(small,/svg|Button/);
  for(const f of ['systemMedium','systemLarge']){
-  const text=await render(f,records);assert.match(text,/stroke-linejoin/);assert.match(text,/ Q\d/);assert.match(text,/\+1\.43%/);assert.match(text,/USD\/CNY/);
-  assert.equal(text.includes('5,000 USD'),f==='systemLarge');assert.doesNotMatch(text,/NaN|Infinity/);
+  const text=await render(f,records);assert.match(text,/stroke-linejoin/);assert.match(text,/ Q\d/);assert.match(text,/\+1\.4286%/);assert.match(text,/USD\/CNY/);
+  assert.ok(!text.includes('5,000 USD'));assert.equal(text.includes('涨跌'),f==='systemLarge');assert.doesNotMatch(text,/NaN|Infinity/);
   const empty=await render(f,[]);assert.match(empty,/暂无走势/);assert.doesNotMatch(empty,/svg|0\.00%/);
   assert.match(await render(f,null),/暂无可用汇率/);
  }
+});
+
+test('三尺寸按设置换算，统计与详情同口径，单位汇率和涨跌不随金额缩放',async()=>{
+ for(const family of ['systemSmall','systemMedium','systemLarge']){
+  const text=await render(family,records,{defaultAmount:1000,decimals:4,symbols:false,showSource:false});
+  for(const s of ['1,000','7,000.0000','1 USD = 7 CNY'])assert.ok(text.includes(s),s);
+  assert.doesNotMatch(text,/欧洲央行|Yahoo|人民币 ¥/);
+  if(family==='systemLarge'){
+   for(const s of ['最高','7,200.0000','最低','6,800.0000','平均','7,025.0000','涨跌','+1.4286%'])assert.ok(text.includes(s),s);
+   assert.equal(text.split('+1.4286%').length,2);
+  }
+ }
+ const one=await render('systemLarge',records.slice(0,1),{defaultAmount:1,decimals:0});
+ assert.ok(one.includes('欧洲央行'));assert.ok(one.includes('人民币 '+Core.CURRENCY_MAP.get('CNY').symbol));assert.doesNotMatch(one,/0\.0000%/);
 });

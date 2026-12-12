@@ -66,10 +66,10 @@ export function saveWidget(input:unknown){
  if(!Storage.set(widgetKey,config))throw Error('小组件设置保存失败')
  return config
 }
-export type WidgetData={config:Core.WidgetConfig; source:string; date:string; rate:number; offline:boolean; records:Core.Rate[]; staleTrend:boolean}
+export type WidgetData={snapshot:Core.Snapshot; config:Core.WidgetConfig; source:string; date:string; rate:number; offline:boolean; records:Core.Rate[]; staleTrend:boolean}
 function widgetQuote(config:Core.WidgetConfig,source:string,snapshot:Core.Snapshot,offline:boolean):WidgetData {
  const rate=Core.convert(1,config.base,config.quote,snapshot)
- return {config,source,date:snapshot.date,rate,offline,records:[],staleTrend:false}
+ return {snapshot,config,source,date:snapshot.date,rate,offline,records:[],staleTrend:false}
 }
 // 在扩展时间预算内尽量显示已取得的报价；超时只读取同源、同货币对及同周期缓存。
 export function cachedWidget(config:Core.WidgetConfig,source:string,trend:boolean):WidgetData|null {

@@ -31,7 +31,12 @@ async function request(action:string,value:unknown):Promise<unknown>{
   case 'config':return Service.readConfig()
   case 'save':return Service.saveConfig(value)
   case 'settings':return Service.readSettings()
-  case 'saveSettings':return Service.saveSettings(value)
+  case 'saveSettings':{
+   const saved=await Service.saveSettings(value)
+   // 系统重载失败不影响已保存的换算设置。
+   try{await Host.Widget.reloadAll()}catch{console.warn('小组件未能立即重载')}
+   return saved
+  }
   case 'latest':return Service.latest(value as string|undefined)
   case 'history':return Service.history(value as Parameters<typeof Service.history>[0])
   case 'intraday':return Service.intraday(value as Parameters<typeof Service.intraday>[0])
