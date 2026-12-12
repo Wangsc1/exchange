@@ -39,18 +39,30 @@ async function render(family,rows,settings={},days=1){
  }};
  loadTS('widget.tsx',{scripting:host,'./app_intents':{SwapExchangePair:s=>s},'./core':Core,'./service':svc},{React});
  const {view,options}=await output;assert.equal(options.reloadPolicy.policy,'after');
- assert.equal(view.props.widgetBackground,'#1C1C1E');assert.equal(view.props.padding,undefined);
+ for(const [mode,colors] of Object.entries({light:['#FAFDFE','#F2F8FC','#DAEDF9','#ADD9F3'],dark:['#25282F','#232731','#28303F','#335A76']})){
+  const bg=plain(view.props.widgetBackground[mode]);
+  assert.deepEqual(bg.gradient.map(x=>x.color),colors);assert.deepEqual(bg.gradient.map(x=>x.location),[0,.45,.75,1]);
+  assert.deepEqual(bg.startPoint,{x:.3,y:0});assert.deepEqual(bg.endPoint,{x:.7,y:1});
+ }
+ assert.equal(view.props.padding,undefined);
  assert.equal(view.props.frame.maxWidth,'infinity');assert.equal(view.props.frame.maxHeight,'infinity');
  const content=view.children[0];
  assert.deepEqual(plain(content.props.padding),{horizontal:family==='systemLarge'?18:14,vertical:11});
+ if(rows&&family==='systemSmall'){
+  const principal=content.children[0].children[0].children[1];
+  assert.deepEqual(plain(principal.props.foregroundStyle),{light:'#1C1C1E',dark:'#FFFFFF'});assert.equal(principal.props.fontWeight,'semibold');assert.equal(principal.props.font,22);
+ }
  if(rows&&family!=='systemSmall'){
-  const left=content.children[0].children[family==='systemLarge'?1:0];
+  const face=content.children[0],left=family==='systemLarge'?face.children[1]:face.children[0].children[0];
+  if(family==='systemMedium')assert.deepEqual(Array.from(face.children[1].children,c=>c.children[0].children[0]),['最高','最低','平均','涨跌']);
   assert.equal(JSON.stringify(content).split('USD/CNY').length,2);
-  assert.equal(left.props.alignment,'center');assert.equal(left.children[1].type,'Button');
+  assert.equal(left.props.alignment,'leading');assert.equal(left.children[1].children[0].type,'Button');
+  assert.equal(left.children[0].props.frame.height,left.children[2].props.frame.height);
   for(const [index,code] of [[0,'USD'],[2,'CNY']]){
    const row=left.children[index];assert.equal(row.type,'HStack');
    assert.equal(row.children[0].children[0].children[0],code);
-   assert.equal(row.children[1].props.foregroundStyle,'#F5F5F7');assert.equal(row.children[1].type,'Text');assert.match(row.children[1].children[0],/^[0-9,.]+$/);
+   assert.equal(row.children[0].props.frame.width,left.children[1].props.frame.width);
+   assert.deepEqual(plain(row.children[1].props.foregroundStyle),{light:'#1C1C1E',dark:'#FFFFFF'});assert.equal(row.children[1].type,'Text');assert.match(row.children[1].children[0],/^[0-9,.]+$/);
   }
   assert.doesNotMatch(JSON.stringify(left),/美元|人民币|¥|\$/);
  }
@@ -60,7 +72,7 @@ test('主屏三尺寸真实 JSX：圆滑蓝线、涨跌、详情统计、缺数�
  const small=await render('systemSmall',records);assert.match(small,/700\.00/);assert.doesNotMatch(small,/svg|Button/);
  for(const f of ['systemMedium','systemLarge']){
   const text=await render(f,records);assert.match(text,/stroke-linejoin/);assert.ok(text.includes('#3985FF'));assert.match(text,/ Q\d/);assert.match(text,/\+1\.4286%/);assert.match(text,/USD\/CNY/);
-  assert.ok(!text.includes('5,000 USD'));assert.equal(text.includes('涨跌'),f==='systemLarge');assert.doesNotMatch(text,/NaN|Infinity/);
+  assert.ok(!text.includes('5,000 USD'));assert.ok(text.includes('涨跌'));assert.doesNotMatch(text,/NaN|Infinity/);
   const empty=await render(f,[]);assert.match(empty,/暂无走势/);assert.doesNotMatch(empty,/svg|0\.00%/);
   assert.match(await render(f,null),/暂无可用汇率/);
  }
@@ -71,7 +83,7 @@ test('三尺寸按设置换算，统计与详情同口径，单位汇率和涨�
   const text=await render(family,records,{defaultAmount:1000,decimals:4,symbols:false,showSource:false});
   for(const s of ['1,000','7,000.0000','1 USD = 7 CNY'])assert.ok(text.includes(s),s);
   assert.doesNotMatch(text,/欧洲央行|Yahoo|人民币 ¥/);
-  if(family==='systemLarge'){
+  if(family!=='systemSmall'){
    for(const s of ['最高','7,200.0000','最低','6,800.0000','平均','7,025.0000','涨跌','+1.4286%'])assert.ok(text.includes(s),s);
    assert.equal(text.split('+1.4286%').length,2);
   }

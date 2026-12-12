@@ -3,7 +3,36 @@ import { CURRENCY_MAP, PERIODS, SOURCE_MAP, smoothPath, statistics, convert, Set
 import { readSettings, readWidget, widgetData, WidgetData as Quote } from './service'
 import { SwapExchangePair } from './app_intents'
 
-const white='#F5F5F7', gray='#A3A3AD', blue='#3985FF', chip='#2C2C2E'
+type DC = { light: string; dark: string }
+const C = (light: string, dark: string): DC => ({ light, dark })
+
+// 渐变背景：浅色左上近白→右下冰蓝；深色保持蓝灰→蓝绿
+const BG = {
+  light: {
+    gradient: [
+      { color: "#FAFDFE", location: 0 },
+      { color: "#F2F8FC", location: 0.45 },
+      { color: "#DAEDF9", location: 0.75 },
+      { color: "#ADD9F3", location: 1 },
+    ],
+    startPoint: { x: 0.3, y: 0 },
+    endPoint: { x: 0.7, y: 1 },
+  },
+  dark: {
+    gradient: [
+      { color: "#25282F", location: 0 },
+      { color: "#232731", location: 0.45 },
+      { color: "#28303F", location: 0.75 },
+      { color: "#335A76", location: 1 },
+    ],
+    startPoint: { x: 0.3, y: 0 },
+    endPoint: { x: 0.7, y: 1 },
+  },
+} as any
+
+const ink = C("#1C1C1E", "#FFFFFF")
+const gray = C("#5E6068", "#8E8E93")
+const blue='#3985FF',chip=C('#DDE9F2','#374150')
 const full={maxWidth:'infinity',maxHeight:'infinity'} as const
 type WidgetData=Quote & {settings:Settings; principal:string; result:string; money:(n:number)=>string}
 function name(code:string,data:WidgetData){
@@ -16,7 +45,7 @@ function unitRate(n:number){
  return new Intl.NumberFormat('en-US',{maximumFractionDigits:digits}).format(n)
 }
 function percent(n:number){return `${n>=0?'+':''}${n.toFixed(4)}%`}
-function tint(n:number){return n===0?gray:n>0?'#42C985':'#F05D5D'}
+function tint(n:number){return n===0?gray:n>0?C('#087342','#58DE99'):C('#B12636','#FF8686')}
 function stamp(date:string){
  if(date.length===10)return `${Number(date.slice(5,7))}月${Number(date.slice(8))}日`
  const d=new Date(date)
@@ -30,31 +59,32 @@ function Caption({data}:{data:WidgetData}){
 function Label({code,subtitle}:{code:string;subtitle:string}){
  return <HStack spacing={7}>
   <HStack padding={{horizontal:7,vertical:3}} background={<RoundedRectangle cornerRadius={6} fill={chip}/>}>
-   <Text font={11} fontWeight="bold" foregroundStyle={white}>{code}</Text>
+   <Text font={11} fontWeight="bold" foregroundStyle={ink}>{code}</Text>
   </HStack>
-  <Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.65}>{subtitle}</Text>
+  <Text font={22} fontWeight="semibold" foregroundStyle={ink} lineLimit={1} minScaleFactor={0.5}>{subtitle}</Text>
  </HStack>
 }
 function Swap({data}:{data:WidgetData}){
  const {base,quote}=data.config
  return <Button buttonStyle="plain" intent={SwapExchangePair(`${base}/${quote}`)}>
   <HStack frame={{width:28,height:28}} background={<RoundedRectangle cornerRadius={14} fill={chip}/>}>
-   <Image systemName="arrow.up.arrow.down" foregroundStyle={white} font={14}/>
+   <Image systemName="arrow.up.arrow.down" foregroundStyle={ink} font={14}/>
   </HStack>
  </Button>
 }
 function PairValues({data,large=false}:{data:WidgetData;large?:boolean}){
  const {base,quote}=data.config
- const row=(code:string,value:string)=><HStack spacing={large?12:7} frame={{maxWidth:'infinity',height:large?36:30}}>
-  <HStack frame={{width:39,height:20}} background={<RoundedRectangle cornerRadius={6} fill={chip}/>}>
-   <Text font={11} fontWeight="bold" foregroundStyle={white} lineLimit={1} minScaleFactor={0.75}>{code}</Text>
+ const codeWidth=39
+ const row=(code:string,value:string)=><HStack spacing={large?12:7} frame={{maxWidth:'infinity',height:large?36:26}}>
+  <HStack frame={{width:codeWidth,height:20}} background={<RoundedRectangle cornerRadius={6} fill={chip}/>}>
+   <Text font={11} fontWeight="bold" foregroundStyle={ink} lineLimit={1} minScaleFactor={0.75}>{code}</Text>
   </HStack>
-  <Text font={large?28:22} fontWeight="semibold" foregroundStyle={white} lineLimit={1} minScaleFactor={0.35}>{value}</Text>
+  <Text font={large?28:22} fontWeight="semibold" foregroundStyle={ink} lineLimit={1} minScaleFactor={0.35}>{value}</Text>
   <Spacer minLength={0}/>
  </HStack>
- return <VStack alignment="center" spacing={10} frame={{maxWidth:'infinity'}}>
+ return <VStack alignment="leading" spacing={large?10:4} frame={{maxWidth:'infinity'}}>
   {row(base,data.principal)}
-  <Swap data={data}/>
+  <HStack frame={{width:codeWidth}}><Swap data={data}/></HStack>
   {row(quote,data.result)}
  </VStack>
 }
@@ -68,13 +98,11 @@ function Trend({data,large,unit}:{data:WidgetData;large:boolean;unit:string}){
  const {days}=data.config,rows=data.records,valid=rows.length>1
  const label=PERIODS.find(p=>p.days===days)!.label
  const period=`${data.staleTrend?'缓存 · ':''}${label}`
- const change=valid?statistics(rows).change:0
  const width=Math.floor(Widget.displaySize.width-(large?36:28)),height=large?39:31
  const w=large?width:Math.floor(width*.41)
  return <VStack spacing={3} alignment="leading" frame={{width:w}}>
   {large?null:<Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.7}>{period}</Text>}
-  {large?<Text font={11} lineLimit={1} minScaleFactor={0.5} foregroundStyle={gray}>{unit}</Text>:
-   <Text font={11} fontWeight="semibold" foregroundStyle={tint(change)} lineLimit={1} minScaleFactor={0.6}>{valid?percent(change):'—'}</Text>}
+  {large?<Text font={11} lineLimit={1} minScaleFactor={0.5} foregroundStyle={gray}>{unit}</Text>:null}
   {valid?<SVG code={curve(data,w,height)} resizable frame={{width:w,height}}/>:<Text font={11} foregroundStyle={gray}>暂无走势</Text>}
   {large?<HStack spacing={2}>
    <Text font={8} foregroundStyle={gray}>{valid?stamp(rows[0].date):''}</Text><Spacer/>
@@ -84,31 +112,38 @@ function Trend({data,large,unit}:{data:WidgetData;large:boolean;unit:string}){
   {large?null:<Caption data={data}/>}
  </VStack>
 }
-function Metrics({data}:{data:WidgetData}){
+function Metrics({data,compact=false}:{data:WidgetData;compact?:boolean}){
  const stats=data.records.length?statistics(data.records):null
  const scaled=(rate:number)=>data.money(rate*data.settings.defaultAmount)
  const change=stats&&data.records.length>1?stats.change:null
- const cell=(title:string,value:string,color=white)=><HStack spacing={3} frame={{maxWidth:'infinity'}}>
-  <Text font={10} foregroundStyle={gray} lineLimit={1}>{title}</Text>
-  <Spacer minLength={1}/>
-  <Text font={12} fontWeight="semibold" monospacedDigit foregroundStyle={color} lineLimit={1} minScaleFactor={0.45}>{value}</Text>
- </HStack>
+ const cell=(title:string,value:string,color=ink)=>{
+  const label=<Text font={compact?9:10} foregroundStyle={gray} lineLimit={1}>{title}</Text>
+  const number=<Text font={compact?11:12} fontWeight="semibold" monospacedDigit foregroundStyle={color} lineLimit={1} minScaleFactor={0.45}>{value}</Text>
+  return compact?<VStack spacing={2} frame={{maxWidth:'infinity'}}>{label}{number}</VStack>:
+   <HStack spacing={3} frame={{maxWidth:'infinity'}}>{label}<Spacer minLength={1}/>{number}</HStack>
+ }
+ const high=cell('最高',stats?scaled(stats.high):'—'),low=cell('最低',stats?scaled(stats.low):'—')
+ const average=cell('平均',stats?scaled(stats.average):'—'),delta=cell('涨跌',change===null?'—':percent(change),tint(change??0))
+ if(compact)return <HStack spacing={4}>{high}{low}{average}{delta}</HStack>
  return <VStack spacing={8}>
-  <HStack spacing={16}>{cell('最高',stats?scaled(stats.high):'—')}{cell('最低',stats?scaled(stats.low):'—')}</HStack>
-  <HStack spacing={16}>{cell('平均',stats?scaled(stats.average):'—')}{cell('涨跌',change===null?'—':percent(change),tint(change??0))}</HStack>
+  <HStack spacing={16}>{high}{low}</HStack>
+  <HStack spacing={16}>{average}{delta}</HStack>
  </VStack>
 }
 function Face({data}:{data:WidgetData}){
  const {base,quote}=data.config,unit=`1 ${base} = ${unitRate(data.rate)} ${quote}`
  if(Widget.family==='systemSmall')return <VStack alignment="leading" spacing={3} frame={full}>
   <Label code={base} subtitle={data.principal}/><Spacer/>
-  <Text font={34} fontWeight="semibold" foregroundStyle={white} lineLimit={1} minScaleFactor={0.4}>{data.result}</Text>
+  <Text font={34} fontWeight="semibold" foregroundStyle={ink} lineLimit={1} minScaleFactor={0.4}>{data.result}</Text>
   <Text font={12} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.6}>{name(quote,data)}</Text><Spacer/>
   <Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.55}>{unit}</Text><Caption data={data}/>
  </VStack>
- if(Widget.family==='systemMedium')return <HStack spacing={20} frame={full}>
-  <PairValues data={data}/><Trend data={data} unit={unit} large={false}/>
- </HStack>
+ if(Widget.family==='systemMedium')return <VStack spacing={8} frame={full}>
+  <HStack spacing={20}>
+   <PairValues data={data}/><Trend data={data} unit={unit} large={false}/>
+  </HStack>
+  <Metrics data={data} compact/>
+ </VStack>
  return <VStack alignment="leading" spacing={3} frame={full}>
   <Text font={12} foregroundStyle={gray}>汇率详情</Text>
   <PairValues data={data} large/><Spacer minLength={2}/>
@@ -132,7 +167,7 @@ async function run(){
  }
  // 背景和内容分层，避免内容的内边距也把背景向内缩。
  Widget.present(
-  <VStack spacing={0} frame={full} widgetBackground="#1C1C1E">
+  <VStack spacing={0} frame={full} widgetBackground={BG}>
    <VStack spacing={0} frame={full} padding={{horizontal:Widget.family==='systemLarge'?18:14,vertical:11}}>{view}</VStack>
   </VStack>,
   {reloadPolicy:{policy:'after',date:new Date(Date.now()+minutes*60000)}}
