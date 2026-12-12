@@ -29,7 +29,7 @@ function mount(){
  for(const id of PAGE_IDS)$(id).classList.toggle('hidden',id!==page);
  render();
  if(page==='detail'&&snapshot&&!needsRefresh)renderDetail();
- if(page==='selector'){$('selectTitle').textContent=selection?.kind==='base'?'选择基准币种':selection?.kind==='quote'?'选择目标币种':'切换货币';renderSelector();scrollToSelected();}
+ if(page==='selector'){fitSelector();$('selectTitle').textContent=selection?.kind==='base'?'选择基准币种':selection?.kind==='quote'?'选择目标币种':'切换货币';renderSelector();scrollToSelected();}
  if(page==='menu'){renderSettings();loadWidgetSettings();}
  if(page==='choices')renderChoices(choiceField,choiceTitle);
  if(page==='decimalSettings')renderDecimalSettings();
@@ -174,6 +174,7 @@ function renderLetterIndex(letters, targets) {
   box.classList.toggle('hidden', !letters.length);
   for (const l of letters) frag.append(element('span', l.label, 'letter'));
   box.replaceChildren(frag);
+  box.style.setProperty('--count',String(letters.length||1));
   box._letters = letters;
   box._targets = targets;
 }
@@ -243,6 +244,16 @@ function renderSelector() {
   renderLetterIndex(letters, targets);
 }
 $('search').oninput = renderSelector;
+// iOS 键盘可只缩小视觉视口，不改变布局视口。只调整选择页，保留用户手动缩放。
+function fitSelector(){
+ const vv=window.visualViewport;
+ if(!vv||Math.abs(vv.scale-1)>.01||!vv.height)return;
+ $('selector').style.setProperty('--visible-height',Math.floor(vv.height)+'px');
+}
+window.visualViewport?.addEventListener('resize',fitSelector);
+window.addEventListener('resize',fitSelector);
+$('search').addEventListener('focus',fitSelector);
+
 function openDetail(code) {
   if (!snapshot) return toast('请先取得汇率');
   if(!snapshot.rates[code])return toast('本源没有'+code+'汇率，无法打开换算详情');
