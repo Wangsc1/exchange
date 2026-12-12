@@ -43,6 +43,16 @@ async function render(family,rows,settings={},days=1){
  assert.equal(view.props.frame.maxWidth,'infinity');assert.equal(view.props.frame.maxHeight,'infinity');
  const content=view.children[0];
  assert.deepEqual(plain(content.props.padding),{horizontal:family==='systemLarge'?18:14,vertical:11});
+ if(rows&&family==='systemMedium'){
+  const left=content.children[0].children[0];
+  assert.equal(left.props.alignment,'center');assert.equal(left.children[1].type,'Button');
+  for(const [index,code] of [[0,'USD'],[2,'CNY']]){
+   const row=left.children[index];assert.equal(row.type,'HStack');
+   assert.equal(row.children[0].children[0].children[0],code);
+   assert.equal(row.children[1].type,'Text');assert.match(row.children[1].children[0],/^[0-9,.]+$/);
+  }
+  assert.doesNotMatch(JSON.stringify(left),/美元|人民币|¥|\$/);
+ }
  if(rows&&family==='systemLarge')assert.equal(content.children[0].children[1].children[2].props.frame.height,6);
  assert.ok(Math.abs(+options.reloadPolicy.date-Date.now()-3600000)<1000);return JSON.stringify(view);
 }
