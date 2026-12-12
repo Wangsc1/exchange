@@ -49,7 +49,10 @@ async function render(family,rows,settings={},days=1){
  const content=view.children[0];
  assert.deepEqual(plain(content.props.padding),{horizontal:family==='systemLarge'?18:14,vertical:11});
  if(rows&&family==='systemSmall'){
-  const parts=content.children[0].children[0].children,principal=parts[0].children[1];
+  const face=content.children[0],stack=face.children[0];
+  assert.equal(face.children[1].type,'Text');assert.equal(stack.props.frame.maxHeight,'infinity');
+  assert.deepEqual(Array.from(stack.children,c=>c.type),['HStack','Spacer','HStack','Spacer','HStack','Spacer']);
+  const parts=stack.children.filter(c=>c.type==='HStack'),principal=parts[0].children[1];
   const upper=parts[0].children[0],lower=parts[2].children[0],result=parts[2].children[1];
   assert.equal(parts[2].type,'HStack');assert.deepEqual(plain(result.props),plain(principal.props));
   assert.equal(lower.props.background.type,'RoundedRectangle');assert.deepEqual(plain(lower.props),plain(upper.props));

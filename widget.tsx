@@ -71,10 +71,15 @@ function PairValues({data,large=false}:{data:WidgetData;large?:boolean}){
   <Text font={large?28:small?20:22} fontWeight="semibold" foregroundStyle={ink} lineLimit={1} minScaleFactor={0.35}>{value}</Text>
   <Spacer minLength={0}/>
  </HStack>
- return <VStack alignment="leading" spacing={small?4:10} frame={{maxWidth:'infinity'}}>
-  {row(base,data.principal)}
-  <HStack frame={{width:codeWidth}}><Swap data={data}/></HStack>
-  {row(quote,data.result)}
+ const swap=<HStack frame={{width:codeWidth}}><Swap data={data}/></HStack>
+ // 小号把剩余高度均分给按钮上下和单位汇率上方，避免留白集中在底部。
+ if(small)return <VStack alignment="leading" spacing={0} frame={full}>
+  {row(base,data.principal)}<Spacer minLength={0}/>
+  {swap}<Spacer minLength={0}/>
+  {row(quote,data.result)}<Spacer minLength={0}/>
+ </VStack>
+ return <VStack alignment="leading" spacing={10} frame={{maxWidth:'infinity'}}>
+  {row(base,data.principal)}{swap}{row(quote,data.result)}
  </VStack>
 }
 function curve(data:WidgetData,width:number,height:number){
@@ -138,7 +143,7 @@ function Metrics({data,compact=false}:{data:WidgetData;compact?:boolean}){
 function Face({data}:{data:WidgetData}){
  const {base,quote}=data.config,unit=`1 ${base} = ${unitRate(data.rate)} ${quote}`
  if(Widget.family==='systemSmall')return <VStack alignment="leading" spacing={3} frame={full}>
-  <PairValues data={data}/><Spacer minLength={0}/>
+  <PairValues data={data}/>
   <Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.55}>{unit}</Text><Caption data={data}/>
  </VStack>
  if(Widget.family==='systemMedium')return <HStack spacing={10} frame={full}>
