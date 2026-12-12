@@ -149,8 +149,7 @@ function Face({data}:{data:WidgetData}){
  const {base,quote}=data.config,unit=`1 ${base} = ${unitRate(data.rate)} ${quote}`
  if(Widget.family==='systemSmall')return <VStack alignment="leading" spacing={3} frame={full}>
   <Label code={base} subtitle={data.principal}/><Spacer/>
-  <CurrencyBadge code={quote}/>
-  <Text font={34} fontWeight="semibold" foregroundStyle={ink} lineLimit={1} minScaleFactor={0.4}>{data.result}</Text><Spacer/>
+  <Label code={quote} subtitle={data.result}/><Spacer/>
   <Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.55}>{unit}</Text><Caption data={data}/>
  </VStack>
  if(Widget.family==='systemMedium')return <HStack spacing={10} frame={full}>

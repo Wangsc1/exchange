@@ -50,9 +50,10 @@ async function render(family,rows,settings={},days=1){
  assert.deepEqual(plain(content.props.padding),{horizontal:family==='systemLarge'?18:14,vertical:11});
  if(rows&&family==='systemSmall'){
   const parts=content.children[0].children,principal=parts[0].children[1];
-  const upper=parts[0].children[0],lower=parts[2];
+  const upper=parts[0].children[0],lower=parts[2].children[0],result=parts[2].children[1];
+  assert.equal(parts[2].type,'HStack');assert.deepEqual(plain(result.props),plain(principal.props));
   assert.equal(lower.props.background.type,'RoundedRectangle');assert.deepEqual(plain(lower.props),plain(upper.props));
-  assert.equal(lower.children[0].children[0],'CNY');assert.equal(parts[3].props.font,34);assert.match(parts[3].children[0],/^[0-9,.]+$/);
+  assert.equal(lower.children[0].children[0],'CNY');assert.match(result.children[0],/^[0-9,.]+$/);
   assert.deepEqual(plain(principal.props.foregroundStyle),{light:'#1C1C1E',dark:'#FFFFFF'});assert.equal(principal.props.fontWeight,'semibold');assert.equal(principal.props.font,22);
  }
  if(rows&&family!=='systemSmall'){
