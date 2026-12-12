@@ -1,6 +1,6 @@
 {
-  "version": "1.5.29",
-  "notes": "小号小组件上下币种代码统一使用圆角标签。",
+  "version": "1.5.30",
+  "notes": "移除大号小组件顶部的「汇率详情」标题。",
   "files": [
     "index.tsx",
     "widget.tsx",

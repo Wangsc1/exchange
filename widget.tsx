@@ -161,7 +161,6 @@ function Face({data}:{data:WidgetData}){
   <Trend data={data} unit={unit} large={false}/>
  </HStack>
  return <VStack alignment="leading" spacing={3} frame={full}>
-  <Text font={12} foregroundStyle={gray}>汇率详情</Text>
   <PairValues data={data} large/><Spacer minLength={2}/>
   <Trend data={data} unit={unit} large/><Spacer minLength={2}/>
   <Metrics data={data}/><Spacer minLength={2}/><Caption data={data}/>

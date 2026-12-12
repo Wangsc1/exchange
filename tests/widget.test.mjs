@@ -56,7 +56,8 @@ async function render(family,rows,settings={},days=1){
   assert.deepEqual(plain(principal.props.foregroundStyle),{light:'#1C1C1E',dark:'#FFFFFF'});assert.equal(principal.props.fontWeight,'semibold');assert.equal(principal.props.font,22);
  }
  if(rows&&family!=='systemSmall'){
-  const face=content.children[0],left=family==='systemLarge'?face.children[1]:face.children[0].children[1];
+  const face=content.children[0],left=family==='systemLarge'?face.children[0]:face.children[0].children[1];
+  if(family==='systemLarge')assert.doesNotMatch(JSON.stringify(face),/汇率详情/);
   if(family==='systemMedium'){
    assert.equal(face.type,'HStack');assert.doesNotMatch(JSON.stringify(left),/最高|最低|平均|涨跌/);
    const right=face.children[1];assert.equal(right.type,'VStack');
