@@ -82,7 +82,7 @@ function PairValues({data,large=false}:{data:WidgetData;large?:boolean}){
   <Text font={large?28:22} fontWeight="semibold" foregroundStyle={ink} lineLimit={1} minScaleFactor={0.35}>{value}</Text>
   <Spacer minLength={0}/>
  </HStack>
- return <VStack alignment="leading" spacing={large?10:4} frame={{maxWidth:'infinity'}}>
+ return <VStack alignment="leading" spacing={10} frame={{maxWidth:'infinity'}}>
   {row(base,data.principal)}
   <HStack frame={{width:codeWidth}}><Swap data={data}/></HStack>
   {row(quote,data.result)}
@@ -100,7 +100,7 @@ function Trend({data,large,unit}:{data:WidgetData;large:boolean;unit:string}){
  const period=`${data.staleTrend?'缓存 · ':''}${label}`
  const width=Math.floor(Widget.displaySize.width-(large?36:28)),height=large?39:31
  const w=large?width:Math.floor(width*.48)
- return <VStack spacing={3} alignment="leading" frame={{width:w}}>
+ return <VStack spacing={large?3:5} alignment="leading" frame={{width:w}}>
   {large?null:<Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.7}>{period}</Text>}
   {large?<Text font={11} lineLimit={1} minScaleFactor={0.5} foregroundStyle={gray}>{unit}</Text>:null}
   {valid?<SVG code={curve(data,w,height)} resizable frame={{width:w,height}}/>:<Text font={11} foregroundStyle={gray}>暂无走势</Text>}
@@ -124,7 +124,7 @@ function Metrics({data,compact=false}:{data:WidgetData;compact?:boolean}){
  }
  const high=cell('最高',stats?scaled(stats.high):'—'),low=cell('最低',stats?scaled(stats.low):'—')
  const average=cell('平均',stats?scaled(stats.average):'—'),delta=cell('涨跌',change===null?'—':percent(change),tint(change??0))
- return <VStack spacing={compact?4:8}>
+ return <VStack spacing={8}>
   <HStack spacing={compact?7:16}>{high}{low}</HStack>
   <HStack spacing={compact?7:16}>{average}{delta}</HStack>
  </VStack>
