@@ -49,14 +49,18 @@ async function render(family,rows,settings={},days=1){
  const content=view.children[0];
  assert.deepEqual(plain(content.props.padding),{horizontal:family==='systemLarge'?18:14,vertical:11});
  if(rows&&family==='systemSmall'){
-  const principal=content.children[0].children[0].children[1];
+  const parts=content.children[0].children,principal=parts[0].children[1];
+  assert.equal(parts[2].children[0],'CNY');assert.equal(parts[3].props.font,34);assert.match(parts[3].children[0],/^[0-9,.]+$/);
   assert.deepEqual(plain(principal.props.foregroundStyle),{light:'#1C1C1E',dark:'#FFFFFF'});assert.equal(principal.props.fontWeight,'semibold');assert.equal(principal.props.font,22);
  }
  if(rows&&family!=='systemSmall'){
-  const face=content.children[0],left=family==='systemLarge'?face.children[1]:face.children[0];
+  const face=content.children[0],left=family==='systemLarge'?face.children[1]:face.children[0].children[1];
   if(family==='systemMedium'){
    assert.equal(face.type,'HStack');assert.doesNotMatch(JSON.stringify(left),/最高|最低|平均|涨跌/);
    const right=face.children[1];assert.equal(right.type,'VStack');
+   assert.equal(face.children[0].props.alignment,'leading');assert.ok(right.props.spacing>5);
+   assert.doesNotMatch(JSON.stringify(right),/欧洲央行/);
+   if(settings.showSource!==false)assert.match(JSON.stringify(face.children[0].children.at(-1)),/欧洲央行/);
    if(rows.length>1)assert.equal(right.children[2].type,'SVG');
    const grid=right.children[3];assert.equal(grid.type,'VStack');
    assert.deepEqual(Array.from(grid.children,row=>Array.from(row.children,c=>c.children[0].children[0])),[['最高','最低'],['平均','涨跌']]);
@@ -95,7 +99,7 @@ test('三尺寸按设置换算，统计与详情同口径，单位汇率和涨�
   }
  }
  const one=await render('systemLarge',records.slice(0,1),{defaultAmount:1,decimals:0});
- assert.ok(one.includes('欧洲央行'));assert.ok((await render('systemSmall',records)).includes('人民币 '+Core.CURRENCY_MAP.get('CNY').symbol));assert.doesNotMatch(one,/0\.0000%/);
+ assert.ok(one.includes('欧洲央行'));assert.doesNotMatch(await render('systemSmall',records),/人民币|¥/);assert.doesNotMatch(one,/0\.0000%/);
 });
 
 test('中大号走势仅显示周期，报价来源仍可见',async()=>{

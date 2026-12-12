@@ -1,5 +1,5 @@
 import { Button, HStack, Image, RoundedRectangle, Spacer, SVG, Text, VStack, Widget } from 'scripting'
-import { CURRENCY_MAP, PERIODS, SOURCE_MAP, smoothPath, statistics, convert, Settings } from './core'
+import { PERIODS, SOURCE_MAP, smoothPath, statistics, convert, Settings } from './core'
 import { readSettings, readWidget, widgetData, WidgetData as Quote } from './service'
 import { SwapExchangePair, SetExchangePeriod } from './app_intents'
 
@@ -35,10 +35,6 @@ const gray = C("#5E6068", "#8E8E93")
 const curveColor='#ef2c73',chip=C('#DDE9F2','#374150')
 const full={maxWidth:'infinity',maxHeight:'infinity'} as const
 type WidgetData=Quote & {settings:Settings; principal:string; result:string; money:(n:number)=>string}
-function name(code:string,data:WidgetData){
- const c=CURRENCY_MAP.get(code)
- return c?c.name+(data.settings.symbols?' '+c.symbol:''):code
-}
 function unitRate(n:number){
  const digits=Math.max(4,4-Math.floor(Math.log10(n)))
  if(digits>12||n>=1e10)return n.toExponential(4)
@@ -115,7 +111,7 @@ function Trend({data,large,unit}:{data:WidgetData;large:boolean;unit:string}){
  const note=data.staleTrend?period:shortcuts.some(item=>item.days===days)?'':label
  const width=Math.floor(Widget.displaySize.width-(large?36:28)),height=large?39:note?22:31
  const w=large?width:Math.floor(width*.48)
- return <VStack spacing={large||note?3:5} alignment="leading" frame={{width:w}}>
+ return <VStack spacing={large?3:note?6:9} alignment="leading" frame={{width:w}}>
   {large?<HStack spacing={6}>
    <Text font={11} lineLimit={1} minScaleFactor={0.5} foregroundStyle={gray}>{unit}</Text><Spacer minLength={0}/>
    <PeriodButtons days={days} width={Math.min(150,w*.53)} large/>
@@ -128,7 +124,6 @@ function Trend({data,large,unit}:{data:WidgetData;large:boolean;unit:string}){
    <Text font={8} foregroundStyle={gray}>{period}</Text><Spacer/>
    <Text font={8} foregroundStyle={gray}>{valid?stamp(rows[rows.length-1].date):''}</Text>
   </HStack>:<Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.55}>{unit}</Text>}
-  {large?null:<Caption data={data}/>}
  </VStack>
 }
 function Metrics({data,compact=false}:{data:WidgetData;compact?:boolean}){
@@ -151,12 +146,16 @@ function Face({data}:{data:WidgetData}){
  const {base,quote}=data.config,unit=`1 ${base} = ${unitRate(data.rate)} ${quote}`
  if(Widget.family==='systemSmall')return <VStack alignment="leading" spacing={3} frame={full}>
   <Label code={base} subtitle={data.principal}/><Spacer/>
-  <Text font={34} fontWeight="semibold" foregroundStyle={ink} lineLimit={1} minScaleFactor={0.4}>{data.result}</Text>
-  <Text font={12} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.6}>{name(quote,data)}</Text><Spacer/>
+  <Text font={12} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.6}>{quote}</Text>
+  <Text font={34} fontWeight="semibold" foregroundStyle={ink} lineLimit={1} minScaleFactor={0.4}>{data.result}</Text><Spacer/>
   <Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.55}>{unit}</Text><Caption data={data}/>
  </VStack>
  if(Widget.family==='systemMedium')return <HStack spacing={10} frame={full}>
-  <PairValues data={data}/><Trend data={data} unit={unit} large={false}/>
+  <VStack alignment="leading" spacing={0} frame={full}>
+   <Spacer minLength={0}/><PairValues data={data}/><Spacer minLength={0}/>
+   <Caption data={data}/>
+  </VStack>
+  <Trend data={data} unit={unit} large={false}/>
  </HStack>
  return <VStack alignment="leading" spacing={3} frame={full}>
   <Text font={12} foregroundStyle={gray}>汇率详情</Text>
