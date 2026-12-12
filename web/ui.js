@@ -361,7 +361,7 @@ function renderDecimalSettings(){
 function openDecimalSettings(){renderDecimalSettings();show('decimalSettings');}
 function renderDecimalChoices(){
  const frag=document.createDocumentFragment();
- for(const value of [0,2,4,6,8]){
+ for(const value of [0,2,4]){
   const b=element('button',undefined,'decimalOption');b.dataset.value=String(value);b.setAttribute('role','radio');b.setAttribute('aria-checked',String(settings.decimals===value));
   b.append(element('span',decimalLabel(value),'decimalLabel'),element('span',decimalFormat(value).format(1234),'decimalExample'),element('span',settings.decimals===value?'✓':'','check'));
   b.onclick=()=>updateSettings('decimals',value);frag.append(b);
