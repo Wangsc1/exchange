@@ -29,12 +29,12 @@ test('六周期调用真实业务路径，报价和走势分别回退，缺报�
  assert.equal((await slow.widgetData(config,'ecb',true,false,5)).records.length,3);
  assert.equal(slow.cachedWidget({...config,base:'JPY'},'ecb',true).records.length,0);
 });
-async function render(family,rows,settings={}){
+async function render(family,rows,settings={},days=1){
  const host=Object.fromEntries(['Button','HStack','VStack','Text','SVG','Spacer','Image','RoundedRectangle'].map(x=>[x,x]));
  let done;const output=new Promise(r=>done=r);
  host.Widget={family,displaySize:{width:330},present:(view,options)=>done({view,options})};
  const React={createElement(type,props,...children){return typeof type==='function'?type({...props,children}):{type,props,children}}};
- const svc={readSettings:()=>({...Core.normalizeSettings(null),...settings}),readWidget:()=>config,widgetData:async(w,source,trend)=>{
+ const svc={readSettings:()=>({...Core.normalizeSettings(null),...settings}),readWidget:()=>({...config,days}),widgetData:async(w,source,trend)=>{
   if(!rows)throw Error('offline');return {snapshot:fixture,config:w,source,rate:7,date:fixture.date,records:trend?rows:[]};
  }};
  loadTS('widget.tsx',{scripting:host,'./app_intents':{SwapExchangePair:s=>s},'./core':Core,'./service':svc},{React});
@@ -68,4 +68,11 @@ test('三尺寸按设置换算，统计与详情同口径，单位汇率和涨�
  }
  const one=await render('systemLarge',records.slice(0,1),{defaultAmount:1,decimals:0});
  assert.ok(one.includes('欧洲央行'));assert.ok(one.includes('人民币 '+Core.CURRENCY_MAP.get('CNY').symbol));assert.doesNotMatch(one,/0\.0000%/);
+});
+
+test('中大号走势仅显示周期，报价来源仍可见',async()=>{
+ for(const family of ['systemMedium','systemLarge'])for(const {days,label} of Core.PERIODS){
+  const text=await render(family,records,{},days);
+  assert.ok(text.includes(JSON.stringify(label)));assert.doesNotMatch(text,/· Yahoo|· ECB/);assert.match(text,/欧洲央行/);
+ }
 });

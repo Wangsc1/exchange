@@ -62,7 +62,7 @@ function curve(data:WidgetData,width:number,height:number){
 function Trend({data,large,unit}:{data:WidgetData;large:boolean;unit:string}){
  const {days}=data.config,rows=data.records,valid=rows.length>1
  const label=PERIODS.find(p=>p.days===days)!.label
- const period=`${data.staleTrend?'缓存 · ':''}${label}${data.settings.showSource?(days<=7?' · Yahoo':' · ECB'):''}`
+ const period=`${data.staleTrend?'缓存 · ':''}${label}`
  const change=valid?statistics(rows).change:0
  const width=Math.floor(Widget.displaySize.width-(large?36:28)),height=large?39:31
  const w=large?width:Math.floor(width*.41)
