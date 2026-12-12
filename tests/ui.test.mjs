@@ -12,6 +12,10 @@ async function boot(options={}){
  const w=new Window({settings:{enableJavaScriptEvaluation:true}});w.confirm=()=>true;
  const handle=async(action,value)=>{
   requests.push({action,value:plain(value??null)});
+  if(action==='widgetConfig')return options.widget||Core.widgetConfig();
+  if(action==='widgetSave'){options.widget=plain(value);return {saved:options.widget};}
+  if(action==='widgetPreview')return true;
+  if(action==='widgetRefresh')return '已请求重载';
   if(action==='config')return options.config||Core.normalizeConfig(null);
   if(action==='settings')return options.settings||Core.normalizeSettings(null);
   if(action==='save'||action==='saveSettings'){saves.push(plain(value));return plain(value);}
@@ -169,5 +173,23 @@ test('币种索引以非吸顶锚点跳转，点击和拖动使用实际字母�
    clickAt(type,letter);assert.equal(list.scrollTop,y);assert.equal(bubble.textContent,letter);
   }
   clickAt('pointerup','#');assert.ok(bubble.classList.contains('hidden'));
+ }finally{await a.close();}
+});
+
+test('桌面小组件只在换算设置中读取，独立选币、周期、间隔和预览刷新',async()=>{
+ const a=await boot();try{
+  assert.ok(!a.requests.some(r=>r.action==='widgetConfig'));
+  const before=a.document.getElementById('rows').textContent;
+  await a.click('settings');
+  const select=id=>a.document.querySelector(`#widgetRows #${id} select`);
+  assert.equal(select('days').children.length,6);assert.equal(select('minutes').children.length,3);
+  for(const [id,value] of [['base','CNY'],['quote','JPY'],['days','30'],['minutes','120']]){
+   const el=select(id);el.value=value;el.dispatchEvent(new a.window.Event('change'));await tick();
+  }
+  assert.deepEqual(a.requests.filter(r=>r.action==='widgetSave').at(-1).value,{base:'CNY',quote:'JPY',days:30,minutes:120});
+  await a.click('widgetPreview');await a.click('widgetRefresh');
+  assert.deepEqual(a.requests.slice(-3).map(r=>r.action),['widgetPreview','widgetConfig','widgetRefresh']);
+  await a.pop();assert.equal(a.document.getElementById('rows').textContent,before);assert.equal(a.saves.length,0);
+  await a.click('settings');assert.equal(select('quote').value,'JPY');
  }finally{await a.close();}
 });

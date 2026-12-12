@@ -239,7 +239,7 @@ export async function cached<T>(store:CacheStore,key:string,load:()=>Promise<unk
   try {const value=validate(await load()); const saved=store.set(key,value); return {value,offline:false,warning:saved?'':'缓存保存失败，下次离线可能不可用'}}
   catch(e) {try{return {value:validate(store.get(key)),offline:true,warning:`连接失败，使用缓存：${e instanceof Error?e.message:'未知错误'}`}}catch{throw new Error(`无法取得数据且没有可用缓存：${e instanceof Error?e.message:'未知错误'}`)}}
 }
-export const VERSION='1.5.16'
+export const VERSION='1.5.17'
 
 // ---- 24时/7天：日内行情（Yahoo Finance 非官方图表接口），以 USD 为中间腿交叉计算 ----
 export type Point={t:number;v:number}
@@ -395,4 +395,37 @@ export function parseInforEuro(data:unknown):Snapshot {
  const rates:Record<string,number>={},seen=new Set<string>()
  for(const r of d.rates as {isoA3Code:string;value:number}[]){if(!r||!/^([A-Z]{3})$/.test(r.isoA3Code)||seen.has(r.isoA3Code)||typeof r.value!=='number'||!Number.isFinite(r.value)||r.value<=0)throw new Error('InforEuro官方汇率异常');seen.add(r.isoA3Code);if(CURRENCY_MAP.has(r.isoA3Code))rates[r.isoA3Code]=r.value}
  return validateSnapshot({date:`${d.year}-${String(d.month).padStart(2,'0')}-01`,rates})
+}
+
+// 与主页六币、输入金额和详情周期分开存储。
+export const WIDGET_INTERVALS = [60,120,180]
+export type WidgetConfig = {base:string;quote:string;days:number;minutes:number}
+export function widgetConfig(value?:unknown):WidgetConfig {
+ const v=value as WidgetConfig|undefined
+ if(!v || !CURRENCY_MAP.has(v.base) || !CURRENCY_MAP.has(v.quote) || v.base===v.quote ||
+    !PERIODS.some(p=>p.days===v.days) || !WIDGET_INTERVALS.includes(v.minutes))
+   return {base:'USD',quote:'CNY',days:1,minutes:60}
+ return {base:v.base,quote:v.quote,days:v.days,minutes:v.minutes}
+}
+
+// 详情与小组件共用限幅圆角路径，避免尖角和超出相邻报价范围的波峰。
+export function smoothPath(points:number[][]) {
+  if (!points.length) return "";
+  const n = points.length, fmt = (v:number) => v.toFixed(2), maxR = 16;
+  let d = `M${fmt(points[0][0])},${fmt(points[0][1])}`;
+  if (n === 2) return `${d} L${fmt(points[1][0])},${fmt(points[1][1])}`;
+  let px = points[0][0], py = points[0][1];
+  for (let i = 1; i < n - 1; i++) {
+    const [x0, y0] = points[i - 1], [x1, y1] = points[i], [x2, y2] = points[i + 1];
+    const l1 = Math.hypot(x1 - x0, y1 - y0), l2 = Math.hypot(x2 - x1, y2 - y1);
+    const t1 = l1 ? Math.min(0.5, maxR / l1) : 0, t2 = l2 ? Math.min(0.5, maxR / l2) : 0;
+    const ax = x1 - (x1 - x0) * t1, ay = y1 - (y1 - y0) * t1;
+    const bx = x1 + (x2 - x1) * t2, by = y1 + (y2 - y1) * t2;
+    if (Math.hypot(ax - px, ay - py) > 0.01) d += ` L${fmt(ax)},${fmt(ay)}`;
+    d += ` Q${fmt(x1)},${fmt(y1)} ${fmt(bx)},${fmt(by)}`;
+    px = bx; py = by;
+  }
+  const [lx, ly] = points[n - 1];
+  if (Math.hypot(lx - px, ly - py) > 0.01) d += ` L${fmt(lx)},${fmt(ly)}`;
+  return d;
 }

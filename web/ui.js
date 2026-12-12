@@ -2,6 +2,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const BOOT=window.__exchangeBoot||{},NATIVE=BOOT.native===true;
+let widgetBusy=false, widgetPrefs=null;
 let ready=false,active=true,navigating=false;
 let settings = Core.normalizeSettings(null), fetchedAt = null, refreshToken = 0, settingsSaving = false;
 let config = Core.normalizeConfig(null), snapshot = null, expr = '100', fresh = true, edited = false;
@@ -15,7 +16,7 @@ function bridge(action, value) {
   if (!handler) return Promise.reject(new Error('请在 iPhone Scripting 中运行本脚本，浏览器没有原生数据桥'));
   const id = ++seq;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { pending.delete(id); reject(new Error('原生操作超时，请重试')); }, 60000);
+    const timer = action === 'widgetPreview' ? undefined : setTimeout(() => { pending.delete(id); reject(new Error('原生操作超时，请重试')); }, 60000);
     pending.set(id, { resolve, reject, timer });
     try { Promise.resolve(handler.postMessage({ id, action, value })).catch(e => window.__exchangeReply({ id, ok: false, error: '消息发送失败：' + (e && e.message || e) })); }
     catch (e) { window.__exchangeReply({ id, ok: false, error: '消息发送失败：' + (e && e.message || e) }); }
@@ -29,7 +30,7 @@ function mount(){
  render();
  if(page==='detail'&&snapshot&&!needsRefresh)renderDetail();
  if(page==='selector'){$('selectTitle').textContent=selection?.kind==='base'?'选择基准币种':selection?.kind==='quote'?'选择目标币种':'切换货币';renderSelector();scrollToSelected();}
- if(page==='menu')renderSettings();
+ if(page==='menu'){renderSettings();loadWidgetSettings();}
  if(page==='choices')renderChoices(choiceField,choiceTitle);
  if(page==='decimalSettings')renderDecimalSettings();
  if(page==='decimalChoices')renderDecimalChoices();
@@ -146,7 +147,7 @@ async function refresh() {
   warning = ''; if (!snapshot) offline = false; render();
   try { const r = await bridge('latest', key); if(token !== refreshToken)return; snapshot = Core.validateSnapshot(r.value); offline = !!r.offline; warning = r.warning || ''; fetchedAt = r.fetchedAt || null; const missing=config.codes.filter(c=>!snapshot.rates[c]);if(missing.length){const note='本源不覆盖已选 '+missing.join('/')+'，保留配置不自动折算，请切换缺失行或换源';warning=[warning,note].filter(Boolean).join('；');} if (warning) toast(warning); }
   catch (e) { if(token !== refreshToken)return; snapshot = null; offline = false; warning = e.message; toast(e.message); }
-  finally { if(token === refreshToken){busy = false; render(); renderSettings();} }
+  finally { if(token === refreshToken){busy = false; render(); renderSettings(); if(page==='menu'&&widgetPrefs&&!widgetBusy)renderWidgetSettings();} }
 }
 
 function restoreDefaultAmount(){config.amount=settings.defaultAmount;expr=numberText(config.amount);fresh=true;edited=false;persist();render();}
@@ -279,25 +280,6 @@ async function loadHistory() {
     [['最高', stats.high], ['最低', stats.low], ['平均', stats.average], ['涨跌', stats.change]].forEach(([label, value]) => { const box = element('div'); box.append(element('label', label), element('strong', label === '涨跌' ? `${value >= 0 ? '+' : ''}${value.toFixed(4)}%` : fixed(value))); $('stats').append(box); });
   } catch (e) { if (token === historyToken) $('historyStatus').textContent = e.message; }
 }
-function smoothPath(points) {
-  const n = points.length, fmt = v => v.toFixed(2), maxR = 16;
-  let d = `M${fmt(points[0][0])},${fmt(points[0][1])}`;
-  if (n === 2) return `${d} L${fmt(points[1][0])},${fmt(points[1][1])}`;
-  let px = points[0][0], py = points[0][1];
-  for (let i = 1; i < n - 1; i++) {
-    const [x0, y0] = points[i - 1], [x1, y1] = points[i], [x2, y2] = points[i + 1];
-    const l1 = Math.hypot(x1 - x0, y1 - y0), l2 = Math.hypot(x2 - x1, y2 - y1);
-    const t1 = l1 ? Math.min(0.5, maxR / l1) : 0, t2 = l2 ? Math.min(0.5, maxR / l2) : 0;
-    const ax = x1 - (x1 - x0) * t1, ay = y1 - (y1 - y0) * t1;
-    const bx = x1 + (x2 - x1) * t2, by = y1 + (y2 - y1) * t2;
-    if (Math.hypot(ax - px, ay - py) > 0.01) d += ` L${fmt(ax)},${fmt(ay)}`;
-    d += ` Q${fmt(x1)},${fmt(y1)} ${fmt(bx)},${fmt(by)}`;
-    px = bx; py = by;
-  }
-  const [lx, ly] = points[n - 1];
-  if (Math.hypot(lx - px, ly - py) > 0.01) d += ` L${fmt(lx)},${fmt(ly)}`;
-  return d;
-}
 function chart(records,stats) {
   const ns='http://www.w3.org/2000/svg';
   function svg(tag,attrs) {const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);return el;}
@@ -312,7 +294,7 @@ function chart(records,stats) {
   for(const y of [25,107.5,190])root.append(svg('line',{x1:'12',y1:String(y),x2:'348',y2:String(y),stroke:'var(--chart-grid)','stroke-width':'1','stroke-dasharray':'2 4'}));
   // X轴按真实日期间距；不插入周末记录。拐点采用限幅凸包内二次贝塞尔平滑过渡（圆润且无过冲）；一个点只绘制圆点。
   if(points.length>1){
-    const d=smoothPath(points),end=points[points.length-1];
+    const d=Core.smoothPath(points),end=points[points.length-1];
     root.append(
       svg('path',{d:`${d} L${end[0].toFixed(2)},198 L${points[0][0].toFixed(2)},198 Z`,fill:'url(#chartGrad)'}),
       svg('path',{d,fill:'none',stroke:'#ef2c73','stroke-width':'2.2','stroke-linecap':'round','stroke-linejoin':'round'}),
@@ -333,7 +315,7 @@ async function start(){
 }
 start();
 let lastRefresh=Date.now();
-document.addEventListener('visibilitychange',()=>{if(active&&document.visibilityState==='visible'&&page==='home'&&Date.now()-lastRefresh>20000){lastRefresh=Date.now();refresh();}});
+document.addEventListener('visibilitychange',()=>{if(page==='menu'&&active&&document.visibilityState==='visible')loadWidgetSettings();if(active&&document.visibilityState==='visible'&&page==='home'&&Date.now()-lastRefresh>20000){lastRefresh=Date.now();refresh();}});
 
 function updatedText() {
  if(!fetchedAt)return '上次更新 暂无成功记录';
@@ -391,3 +373,57 @@ function openSettings(){if(NATIVE&&(!ready||!active))return;renderSettings();sho
 window.__exchangeOpenSettings=openSettings;
 $('settings').onclick=openSettings;
 $('resetCurrencies').onclick=()=>{if(!confirm('恢复默认币种列表？将恢复 USD、CNY、CAD、EUR、GBP、AUD，并以人民币为基准。'))return;config={codes:[...Core.DEFAULT_CODES],base:'CNY',amount:settings.defaultAmount};expr=numberText(config.amount);fresh=true;edited=false;persist();render();toast('已恢复默认币种列表');};
+
+// 只在设置页读取，主页启动和换算不依赖小组件。
+async function loadWidgetSettings(){
+ if(widgetBusy)return;
+ widgetBusy=true;
+ try{widgetPrefs=Core.widgetConfig(await bridge('widgetConfig'));}
+ catch(e){$('widgetRows').textContent='无法读取小组件设置：'+e.message;widgetPrefs=null;}
+ finally{widgetBusy=false;if(widgetPrefs)renderWidgetSettings();}
+}
+async function widgetAction(action,next){
+ if(widgetBusy)return;
+ widgetBusy=true;
+ const box=$('widgetRows');box.querySelectorAll('button,select').forEach(el=>el.disabled=true);
+ if(action==='widgetRefresh')$('widgetRefresh').querySelector('strong').textContent='正在刷新桌面小组件…';
+ try{
+  const result=await bridge(action,next);
+  if(action==='widgetSave'){widgetPrefs=Core.widgetConfig(result.saved);if(result.warning)toast(result.warning);}
+  if(action==='widgetPreview')widgetPrefs=Core.widgetConfig(await bridge('widgetConfig'));
+  if(action==='widgetRefresh')toast(result);
+ }catch(e){toast(e.message);}
+ finally{widgetBusy=false;renderWidgetSettings();}
+}
+function renderWidgetSettings(){
+ const w=widgetPrefs,frag=document.createDocumentFragment();
+ function row(id,title,hint,icon,tone,options){
+  const item=element(options?'label':'button',undefined,'widgetRow');item.id=id;
+  const badge=element('span',undefined,'widgetIcon '+tone);badge.setAttribute('aria-hidden','true');
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+  svg.setAttribute('viewBox','0 0 24 24');path.setAttribute('d',icon);svg.append(path);badge.append(svg);
+  const copy=element('span',undefined,'widgetCopy');copy.append(element('strong',title),element('small',hint));item.append(badge,copy);
+  if(options){
+   const select=element('select');select.setAttribute('aria-label',title);
+   for(const [value,name] of options){const opt=element('option',name);opt.value=String(value);select.append(opt);}
+   select.value=String(w[id]);
+   select.onchange=()=>{
+    const value=typeof w[id]==='number'?Number(select.value):select.value;
+    const next={...w,[id]:value};
+    if(next.base===next.quote)next[id==='base'?'quote':'base']=w[id];
+    widgetAction('widgetSave',next);
+   };
+   item.append(select);
+  }else{item.onclick=()=>widgetAction(id);if(id==='widgetPreview')item.append(element('span','›','muted'));}
+  frag.append(item);
+ }
+ const codes=new Set([w.base,w.quote,...available()]);
+ const currencies=Core.CURRENCIES.filter(c=>!snapshot||codes.has(c.code)).map(c=>[c.code,c.code+' · '+c.name]);
+ row('widgetPreview','预览桌面小组件','查看小号、中号与大号效果','M3 5H17V16H3Z M7 19H21V8','blue');
+ row('widgetRefresh','立即刷新桌面小组件','同步当前汇率和走势','M20 10A8 8 0 1 0 19 16 M20 4V10H14','green');
+ row('base','基准货币','按 1 单位换算','M3 12H21M15 6L21 12L15 18','blue',currencies);
+ row('quote','目标货币','选择另一侧币种可互换','M21 12H3M9 6L3 12L9 18','green',currencies);
+ row('days','走势周期','中号和大号显示','M3 18L9 10L13 14L21 5','blue',Core.PERIODS.map(p=>[p.days,p.label]));
+ row('minutes','刷新间隔','实际时间由系统调度','M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 7V12L16 14','orange',Core.WIDGET_INTERVALS.map(m=>[m,m/60+' 小时']));
+ $('widgetRows').replaceChildren(frag);
+}

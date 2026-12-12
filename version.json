@@ -1,8 +1,10 @@
 {
-  "version": "1.5.16",
-  "notes": "修复切换货币页右侧字母索引显示气泡但列表不跳转的问题，保留分组标题吸顶。",
+  "version": "1.5.17",
+  "notes": "新增小、中、大号主屏汇率小组件，支持独立货币对、蓝色圆滑走势、互换、预览与刷新间隔。",
   "files": [
     "index.tsx",
+    "widget.tsx",
+    "app_intents.tsx",
     "core.ts",
     "service.ts",
     "navigation.ts",

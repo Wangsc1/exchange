@@ -2,7 +2,7 @@
 const Core = (() => { const exports = {};
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.SOURCE_MAP = exports.SOURCES = exports.VERSION = exports.PERIODS = exports.NON_FIAT = exports.CURRENCY_MAP = exports.CURRENCIES = exports.DEFAULT_CODES = void 0;
+exports.WIDGET_INTERVALS = exports.SOURCE_MAP = exports.SOURCES = exports.VERSION = exports.PERIODS = exports.NON_FIAT = exports.CURRENCY_MAP = exports.CURRENCIES = exports.DEFAULT_CODES = void 0;
 exports.flag = flag;
 exports.search = search;
 exports.validDate = validDate;
@@ -28,6 +28,8 @@ exports.parseCBR = parseCBR;
 exports.parseFED = parseFED;
 exports.inforEuroRequest = inforEuroRequest;
 exports.parseInforEuro = parseInforEuro;
+exports.widgetConfig = widgetConfig;
+exports.smoothPath = smoothPath;
 exports.DEFAULT_CODES = ['USD', 'CNY', 'CAD', 'EUR', 'GBP', 'AUD'];
 // 当前 ECB 常规发布的法币；没有行情的币种不会出现在选择列表中。
 exports.CURRENCIES = [
@@ -335,7 +337,7 @@ async function cached(store, key, load, validate) {
         }
     }
 }
-exports.VERSION = '1.5.16';
+exports.VERSION = '1.5.17';
 function parseYahoo(data) {
     const r = data?.chart?.result?.[0];
     const ts = r?.timestamp, close = r?.indicators?.quote?.[0]?.close;
@@ -614,6 +616,41 @@ function parseInforEuro(data) {
             rates[r.isoA3Code] = r.value;
     }
     return validateSnapshot({ date: `${d.year}-${String(d.month).padStart(2, '0')}-01`, rates });
+}
+// 与主页六币、输入金额和详情周期分开存储。
+exports.WIDGET_INTERVALS = [60, 120, 180];
+function widgetConfig(value) {
+    const v = value;
+    if (!v || !exports.CURRENCY_MAP.has(v.base) || !exports.CURRENCY_MAP.has(v.quote) || v.base === v.quote ||
+        !exports.PERIODS.some(p => p.days === v.days) || !exports.WIDGET_INTERVALS.includes(v.minutes))
+        return { base: 'USD', quote: 'CNY', days: 1, minutes: 60 };
+    return { base: v.base, quote: v.quote, days: v.days, minutes: v.minutes };
+}
+// 详情与小组件共用限幅圆角路径，避免尖角和超出相邻报价范围的波峰。
+function smoothPath(points) {
+    if (!points.length)
+        return "";
+    const n = points.length, fmt = (v) => v.toFixed(2), maxR = 16;
+    let d = `M${fmt(points[0][0])},${fmt(points[0][1])}`;
+    if (n === 2)
+        return `${d} L${fmt(points[1][0])},${fmt(points[1][1])}`;
+    let px = points[0][0], py = points[0][1];
+    for (let i = 1; i < n - 1; i++) {
+        const [x0, y0] = points[i - 1], [x1, y1] = points[i], [x2, y2] = points[i + 1];
+        const l1 = Math.hypot(x1 - x0, y1 - y0), l2 = Math.hypot(x2 - x1, y2 - y1);
+        const t1 = l1 ? Math.min(0.5, maxR / l1) : 0, t2 = l2 ? Math.min(0.5, maxR / l2) : 0;
+        const ax = x1 - (x1 - x0) * t1, ay = y1 - (y1 - y0) * t1;
+        const bx = x1 + (x2 - x1) * t2, by = y1 + (y2 - y1) * t2;
+        if (Math.hypot(ax - px, ay - py) > 0.01)
+            d += ` L${fmt(ax)},${fmt(ay)}`;
+        d += ` Q${fmt(x1)},${fmt(y1)} ${fmt(bx)},${fmt(by)}`;
+        px = bx;
+        py = by;
+    }
+    const [lx, ly] = points[n - 1];
+    if (Math.hypot(lx - px, ly - py) > 0.01)
+        d += ` L${fmt(lx)},${fmt(ly)}`;
+    return d;
 }
 
 return exports; })();

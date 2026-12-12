@@ -10,12 +10,13 @@ const options={noEmit:true,strict:true,target:ts.ScriptTarget.ES2020,module:ts.M
 const official=process.argv[2];
 function declarations(path){if(statSync(path).isFile())return path.endsWith('.d.ts')?[path]:[];return readdirSync(path).flatMap(f=>declarations(path+'/'+f));}
 const files=['core.ts','navigation.ts'];
-if(official)files.push('index.tsx','service.ts');
+const hostFiles=['index.tsx','service.ts','widget.tsx','app_intents.tsx'];
+if(official)files.push(...hostFiles);
 const names=files.map(f=>root+f).concat(official?declarations(official):[]);
 if(official&&!names.some(f=>f.endsWith('.d.ts')))throw new Error('指定目录没有官方 .d.ts 文件');
 const program=ts.createProgram(names,options),diagnostics=ts.getPreEmitDiagnostics(program);
 if(diagnostics.length){console.error(ts.formatDiagnosticsWithColorAndContext(diagnostics,{getCanonicalFileName:f=>f,getCurrentDirectory:()=>root,getNewLine:()=> '\n'}));process.exit(1);}
-for(const f of ['index.tsx','service.ts']){
+for(const f of hostFiles){
  const r=ts.transpileModule(readFileSync(root+f,'utf8'),{compilerOptions:options,reportDiagnostics:true});
  if(r.diagnostics?.length)throw new Error('宿主源码语法错误：'+f);
 }

@@ -14,6 +14,20 @@ async function diagnostic(title:string,stage:string,error:unknown){
 }
 async function request(action:string,value:unknown):Promise<unknown>{
  switch(action){
+  case 'widgetConfig':return Service.readWidget()
+  case 'widgetSave':{
+   const saved=Service.saveWidget(value)
+   try{await Host.Widget.reloadAll()}catch{return {saved,warning:'设置已保存，请稍后手动刷新小组件'}}
+   return {saved}
+  }
+  case 'widgetPreview':
+   await Host.Widget.preview({family:'systemSmall',parameters:{options:{'当前设置':'{}'},default:'当前设置'}})
+   return true
+  case 'widgetRefresh':{
+   const data=await Service.widgetData(Service.readWidget(),Service.readSettings().source,true,true,15000)
+   await Host.Widget.reloadAll()
+   return data.offline?'已请求重载，汇率使用缓存':data.records.length<2?'已请求重载，暂无走势':data.staleTrend?'已请求重载，走势使用缓存':'已获取数据并请求重载'
+  }
   case 'config':return Service.readConfig()
   case 'save':return Service.saveConfig(value)
   case 'settings':return Service.readSettings()
