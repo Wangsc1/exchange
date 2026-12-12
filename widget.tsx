@@ -52,11 +52,14 @@ function Caption({data}:{data:WidgetData}){
  const source=data.source==='ecb'?'欧洲央行':SOURCE_MAP.get(data.source)?.name.replace('Frankfurter · ','')
  return <Text font={8.5} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.65}>{`${data.offline?'缓存':'数据'} ${stamp(data.date)}${data.settings.showSource?' · '+source:''}`}</Text>
 }
-function Label({code,subtitle}:{code:string;subtitle:string}){
- return <HStack spacing={7}>
-  <HStack padding={{horizontal:7,vertical:3}} background={<RoundedRectangle cornerRadius={6} fill={chip}/>}>
+function CurrencyBadge({code}:{code:string}){
+ return <HStack padding={{horizontal:7,vertical:3}} background={<RoundedRectangle cornerRadius={6} fill={chip}/>}>
    <Text font={11} fontWeight="bold" foregroundStyle={ink}>{code}</Text>
   </HStack>
+}
+function Label({code,subtitle}:{code:string;subtitle:string}){
+ return <HStack spacing={7}>
+  <CurrencyBadge code={code}/>
   <Text font={22} fontWeight="semibold" foregroundStyle={ink} lineLimit={1} minScaleFactor={0.5}>{subtitle}</Text>
  </HStack>
 }
@@ -146,7 +149,7 @@ function Face({data}:{data:WidgetData}){
  const {base,quote}=data.config,unit=`1 ${base} = ${unitRate(data.rate)} ${quote}`
  if(Widget.family==='systemSmall')return <VStack alignment="leading" spacing={3} frame={full}>
   <Label code={base} subtitle={data.principal}/><Spacer/>
-  <Text font={12} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.6}>{quote}</Text>
+  <CurrencyBadge code={quote}/>
   <Text font={34} fontWeight="semibold" foregroundStyle={ink} lineLimit={1} minScaleFactor={0.4}>{data.result}</Text><Spacer/>
   <Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.55}>{unit}</Text><Caption data={data}/>
  </VStack>
