@@ -53,8 +53,14 @@ async function render(family,rows,settings={},days=1){
   assert.deepEqual(plain(principal.props.foregroundStyle),{light:'#1C1C1E',dark:'#FFFFFF'});assert.equal(principal.props.fontWeight,'semibold');assert.equal(principal.props.font,22);
  }
  if(rows&&family!=='systemSmall'){
-  const face=content.children[0],left=family==='systemLarge'?face.children[1]:face.children[0].children[0];
-  if(family==='systemMedium')assert.deepEqual(Array.from(face.children[1].children,c=>c.children[0].children[0]),['最高','最低','平均','涨跌']);
+  const face=content.children[0],left=family==='systemLarge'?face.children[1]:face.children[0];
+  if(family==='systemMedium'){
+   assert.equal(face.type,'HStack');assert.doesNotMatch(JSON.stringify(left),/最高|最低|平均|涨跌/);
+   const right=face.children[1];assert.equal(right.type,'VStack');
+   if(rows.length>1)assert.equal(right.children[2].type,'SVG');
+   const grid=right.children[3];assert.equal(grid.type,'VStack');
+   assert.deepEqual(Array.from(grid.children,row=>Array.from(row.children,c=>c.children[0].children[0])),[['最高','最低'],['平均','涨跌']]);
+  }
   assert.equal(JSON.stringify(content).split('USD/CNY').length,2);
   assert.equal(left.props.alignment,'leading');assert.equal(left.children[1].children[0].type,'Button');
   assert.equal(left.children[0].props.frame.height,left.children[2].props.frame.height);

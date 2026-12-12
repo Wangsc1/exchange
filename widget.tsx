@@ -99,16 +99,17 @@ function Trend({data,large,unit}:{data:WidgetData;large:boolean;unit:string}){
  const label=PERIODS.find(p=>p.days===days)!.label
  const period=`${data.staleTrend?'缓存 · ':''}${label}`
  const width=Math.floor(Widget.displaySize.width-(large?36:28)),height=large?39:31
- const w=large?width:Math.floor(width*.41)
+ const w=large?width:Math.floor(width*.48)
  return <VStack spacing={3} alignment="leading" frame={{width:w}}>
   {large?null:<Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.7}>{period}</Text>}
   {large?<Text font={11} lineLimit={1} minScaleFactor={0.5} foregroundStyle={gray}>{unit}</Text>:null}
   {valid?<SVG code={curve(data,w,height)} resizable frame={{width:w,height}}/>:<Text font={11} foregroundStyle={gray}>暂无走势</Text>}
+  {large?null:<Metrics data={data} compact/>}
   {large?<HStack spacing={2}>
    <Text font={8} foregroundStyle={gray}>{valid?stamp(rows[0].date):''}</Text><Spacer/>
    <Text font={8} foregroundStyle={gray}>{period}</Text><Spacer/>
    <Text font={8} foregroundStyle={gray}>{valid?stamp(rows[rows.length-1].date):''}</Text>
-  </HStack>:<Text font={10} foregroundStyle={gray} lineLimit={2} minScaleFactor={0.65}>{unit}</Text>}
+  </HStack>:<Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.55}>{unit}</Text>}
   {large?null:<Caption data={data}/>}
  </VStack>
 }
@@ -118,16 +119,14 @@ function Metrics({data,compact=false}:{data:WidgetData;compact?:boolean}){
  const change=stats&&data.records.length>1?stats.change:null
  const cell=(title:string,value:string,color=ink)=>{
   const label=<Text font={compact?9:10} foregroundStyle={gray} lineLimit={1}>{title}</Text>
-  const number=<Text font={compact?11:12} fontWeight="semibold" monospacedDigit foregroundStyle={color} lineLimit={1} minScaleFactor={0.45}>{value}</Text>
-  return compact?<VStack spacing={2} frame={{maxWidth:'infinity'}}>{label}{number}</VStack>:
-   <HStack spacing={3} frame={{maxWidth:'infinity'}}>{label}<Spacer minLength={1}/>{number}</HStack>
+  const number=<Text font={compact?10:12} fontWeight="semibold" monospacedDigit foregroundStyle={color} lineLimit={1} minScaleFactor={0.45}>{value}</Text>
+  return <HStack spacing={compact?1:3} frame={{maxWidth:'infinity'}}>{label}<Spacer minLength={1}/>{number}</HStack>
  }
  const high=cell('最高',stats?scaled(stats.high):'—'),low=cell('最低',stats?scaled(stats.low):'—')
  const average=cell('平均',stats?scaled(stats.average):'—'),delta=cell('涨跌',change===null?'—':percent(change),tint(change??0))
- if(compact)return <HStack spacing={4}>{high}{low}{average}{delta}</HStack>
- return <VStack spacing={8}>
-  <HStack spacing={16}>{high}{low}</HStack>
-  <HStack spacing={16}>{average}{delta}</HStack>
+ return <VStack spacing={compact?4:8}>
+  <HStack spacing={compact?7:16}>{high}{low}</HStack>
+  <HStack spacing={compact?7:16}>{average}{delta}</HStack>
  </VStack>
 }
 function Face({data}:{data:WidgetData}){
@@ -138,12 +137,9 @@ function Face({data}:{data:WidgetData}){
   <Text font={12} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.6}>{name(quote,data)}</Text><Spacer/>
   <Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.55}>{unit}</Text><Caption data={data}/>
  </VStack>
- if(Widget.family==='systemMedium')return <VStack spacing={8} frame={full}>
-  <HStack spacing={20}>
-   <PairValues data={data}/><Trend data={data} unit={unit} large={false}/>
-  </HStack>
-  <Metrics data={data} compact/>
- </VStack>
+ if(Widget.family==='systemMedium')return <HStack spacing={10} frame={full}>
+  <PairValues data={data}/><Trend data={data} unit={unit} large={false}/>
+ </HStack>
  return <VStack alignment="leading" spacing={3} frame={full}>
   <Text font={12} foregroundStyle={gray}>汇率详情</Text>
   <PairValues data={data} large/><Spacer minLength={2}/>
