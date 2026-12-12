@@ -43,23 +43,23 @@ async function render(family,rows,settings={},days=1){
  assert.equal(view.props.frame.maxWidth,'infinity');assert.equal(view.props.frame.maxHeight,'infinity');
  const content=view.children[0];
  assert.deepEqual(plain(content.props.padding),{horizontal:family==='systemLarge'?18:14,vertical:11});
- if(rows&&family==='systemMedium'){
-  const left=content.children[0].children[0];
+ if(rows&&family!=='systemSmall'){
+  const left=content.children[0].children[family==='systemLarge'?1:0];
+  assert.equal(JSON.stringify(content).split('USD/CNY').length,2);
   assert.equal(left.props.alignment,'center');assert.equal(left.children[1].type,'Button');
   for(const [index,code] of [[0,'USD'],[2,'CNY']]){
    const row=left.children[index];assert.equal(row.type,'HStack');
    assert.equal(row.children[0].children[0].children[0],code);
-   assert.equal(row.children[1].type,'Text');assert.match(row.children[1].children[0],/^[0-9,.]+$/);
+   assert.equal(row.children[1].props.foregroundStyle,'#F5F5F7');assert.equal(row.children[1].type,'Text');assert.match(row.children[1].children[0],/^[0-9,.]+$/);
   }
   assert.doesNotMatch(JSON.stringify(left),/美元|人民币|¥|\$/);
  }
- if(rows&&family==='systemLarge')assert.equal(content.children[0].children[1].children[2].props.frame.height,6);
  assert.ok(Math.abs(+options.reloadPolicy.date-Date.now()-3600000)<1000);return JSON.stringify(view);
 }
 test('主屏三尺寸真实 JSX：圆滑蓝线、涨跌、详情统计、缺数据提示',async()=>{
  const small=await render('systemSmall',records);assert.match(small,/700\.00/);assert.doesNotMatch(small,/svg|Button/);
  for(const f of ['systemMedium','systemLarge']){
-  const text=await render(f,records);assert.match(text,/stroke-linejoin/);assert.match(text,/ Q\d/);assert.match(text,/\+1\.4286%/);assert.match(text,/USD\/CNY/);
+  const text=await render(f,records);assert.match(text,/stroke-linejoin/);assert.ok(text.includes('#3985FF'));assert.match(text,/ Q\d/);assert.match(text,/\+1\.4286%/);assert.match(text,/USD\/CNY/);
   assert.ok(!text.includes('5,000 USD'));assert.equal(text.includes('涨跌'),f==='systemLarge');assert.doesNotMatch(text,/NaN|Infinity/);
   const empty=await render(f,[]);assert.match(empty,/暂无走势/);assert.doesNotMatch(empty,/svg|0\.00%/);
   assert.match(await render(f,null),/暂无可用汇率/);
@@ -77,7 +77,7 @@ test('三尺寸按设置换算，统计与详情同口径，单位汇率和涨�
   }
  }
  const one=await render('systemLarge',records.slice(0,1),{defaultAmount:1,decimals:0});
- assert.ok(one.includes('欧洲央行'));assert.ok(one.includes('人民币 '+Core.CURRENCY_MAP.get('CNY').symbol));assert.doesNotMatch(one,/0\.0000%/);
+ assert.ok(one.includes('欧洲央行'));assert.ok((await render('systemSmall',records)).includes('人民币 '+Core.CURRENCY_MAP.get('CNY').symbol));assert.doesNotMatch(one,/0\.0000%/);
 });
 
 test('中大号走势仅显示周期，报价来源仍可见',async()=>{

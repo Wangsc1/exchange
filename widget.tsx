@@ -43,29 +43,19 @@ function Swap({data}:{data:WidgetData}){
   </HStack>
  </Button>
 }
-function MediumValues({data}:{data:WidgetData}){
+function PairValues({data,large=false}:{data:WidgetData;large?:boolean}){
  const {base,quote}=data.config
- const row=(code:string,value:string,color:string)=><HStack spacing={7} frame={{maxWidth:'infinity',height:30}}>
+ const row=(code:string,value:string)=><HStack spacing={large?12:7} frame={{maxWidth:'infinity',height:large?36:30}}>
   <HStack frame={{width:39,height:20}} background={<RoundedRectangle cornerRadius={6} fill={chip}/>}>
    <Text font={11} fontWeight="bold" foregroundStyle={white} lineLimit={1} minScaleFactor={0.75}>{code}</Text>
   </HStack>
-  <Text font={22} fontWeight="semibold" foregroundStyle={color} lineLimit={1} minScaleFactor={0.35}>{value}</Text>
+  <Text font={large?28:22} fontWeight="semibold" foregroundStyle={white} lineLimit={1} minScaleFactor={0.35}>{value}</Text>
   <Spacer minLength={0}/>
  </HStack>
  return <VStack alignment="center" spacing={10} frame={{maxWidth:'infinity'}}>
-  {row(base,data.principal,white)}
+  {row(base,data.principal)}
   <Swap data={data}/>
-  {row(quote,data.result,blue)}
- </VStack>
-}
-function LargeValues({data}:{data:WidgetData}){
- const {base,quote}=data.config
- return <VStack alignment="leading" spacing={2}>
-  <Label code={base} subtitle={name(base,data)}/>
-  <Text font={27} fontWeight="semibold" foregroundStyle={white} lineLimit={1} minScaleFactor={0.55}>{data.principal}</Text>
-  <Spacer frame={{height:6}}/>
-  <Label code={quote} subtitle={name(quote,data)}/>
-  <Text font={29} foregroundStyle={blue} fontWeight="semibold" lineLimit={1} minScaleFactor={0.5}>{data.result}</Text>
+  {row(quote,data.result)}
  </VStack>
 }
 function curve(data:WidgetData,width:number,height:number){
@@ -117,11 +107,11 @@ function Face({data}:{data:WidgetData}){
   <Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.55}>{unit}</Text><Caption data={data}/>
  </VStack>
  if(Widget.family==='systemMedium')return <HStack spacing={20} frame={full}>
-  <MediumValues data={data}/><Trend data={data} unit={unit} large={false}/>
+  <PairValues data={data}/><Trend data={data} unit={unit} large={false}/>
  </HStack>
  return <VStack alignment="leading" spacing={3} frame={full}>
-  <HStack><Text font={12} foregroundStyle={gray}>汇率详情</Text><Spacer/><Swap data={data}/></HStack>
-  <LargeValues data={data}/><Spacer minLength={2}/>
+  <Text font={12} foregroundStyle={gray}>汇率详情</Text>
+  <PairValues data={data} large/><Spacer minLength={2}/>
   <Trend data={data} unit={unit} large/><Spacer minLength={2}/>
   <Metrics data={data}/><Spacer minLength={2}/><Caption data={data}/>
  </VStack>
