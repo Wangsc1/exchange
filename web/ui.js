@@ -244,15 +244,26 @@ function renderSelector() {
   renderLetterIndex(letters, targets);
 }
 $('search').oninput = renderSelector;
-// iOS 键盘可只缩小视觉视口，不改变布局视口。只调整选择页，保留用户手动缩放。
+// 同一屏宽下保留键盘弹出前的索引高度。列表仍可滚动到键盘上方。
+let indexWidth=0,indexHeight=0;
 function fitSelector(){
+ if(page!=='selector')return;
  const vv=window.visualViewport;
- if(!vv||Math.abs(vv.scale-1)>.01||!vv.height)return;
- $('selector').style.setProperty('--visible-height',Math.floor(vv.height)+'px');
+ if(vv&&Math.abs(vv.scale-1)>.01)return;
+ const height=Math.floor(vv?.height||window.innerHeight);
+ if(!height)return;
+ $('selector').style.setProperty('--visible-height',height+'px');
+ const body=$('selectorBody');
+ if(!body.clientHeight)return;
+ if(indexWidth!==body.clientWidth){indexWidth=body.clientWidth;indexHeight=0;}
+ if(body.clientHeight>indexHeight){
+  indexHeight=body.clientHeight;
+  body.style.setProperty('--index-height',indexHeight+'px');
+  body.style.setProperty('--index-slot',Math.max(14,(window.innerHeight-230)/27)+'px');
+ }
 }
 window.visualViewport?.addEventListener('resize',fitSelector);
 window.addEventListener('resize',fitSelector);
-$('search').addEventListener('focus',fitSelector);
 
 function openDetail(code) {
   if (!snapshot) return toast('请先取得汇率');
