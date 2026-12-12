@@ -10,3 +10,13 @@ export const SwapExchangePair = AppIntentManager.register({
   await Widget.reloadAll()
  }
 })
+
+export const SetExchangePeriod = AppIntentManager.register({
+ name: 'SetExchangePeriod', protocol: AppIntentProtocol.AppIntent,
+ perform: async (value: string) => {
+  if (!['1','7','30'].includes(value)) return
+  const config=readWidget(), days=Number(value)
+  if (config.days!==days) saveWidget({...config,days})
+  await Widget.reloadAll()
+ }
+})

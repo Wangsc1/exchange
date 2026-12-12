@@ -37,7 +37,7 @@ async function render(family,rows,settings={},days=1){
  const svc={readSettings:()=>({...Core.normalizeSettings(null),...settings}),readWidget:()=>({...config,days}),widgetData:async(w,source,trend)=>{
   if(!rows)throw Error('offline');return {snapshot:fixture,config:w,source,rate:7,date:fixture.date,records:trend?rows:[]};
  }};
- loadTS('widget.tsx',{scripting:host,'./app_intents':{SwapExchangePair:s=>s},'./core':Core,'./service':svc},{React});
+ loadTS('widget.tsx',{scripting:host,'./app_intents':{SwapExchangePair:s=>s,SetExchangePeriod:s=>'period:'+s},'./core':Core,'./service':svc},{React});
  const {view,options}=await output;assert.equal(options.reloadPolicy.policy,'after');
  for(const [mode,colors] of Object.entries({light:['#FAFDFE','#F2F8FC','#DAEDF9','#ADD9F3'],dark:['#25282F','#232731','#28303F','#335A76']})){
   const bg=plain(view.props.widgetBackground[mode]);
@@ -101,6 +101,22 @@ test('三尺寸按设置换算，统计与详情同口径，单位汇率和涨�
 test('中大号走势仅显示周期，报价来源仍可见',async()=>{
  for(const family of ['systemMedium','systemLarge'])for(const {days,label} of Core.PERIODS){
   const text=await render(family,records,{},days);
-  assert.ok(text.includes(JSON.stringify(label)));assert.doesNotMatch(text,/· Yahoo|· ECB/);assert.match(text,/欧洲央行/);
+  assert.ok(text.includes(JSON.stringify(days===1?'24小时':label)));
+  for(const [d,title] of [[1,'24小时'],[7,'7天'],[30,'1月']]){
+   assert.ok(text.includes(JSON.stringify(title)));assert.equal(text.split(JSON.stringify('period:'+d)).length,2);
+  }
+  assert.equal(text.split('#C51D5B').length,[1,7,30].includes(days)?2:1);assert.doesNotMatch(text,/· Yahoo|· ECB/);assert.match(text,/欧洲央行/);
  }
+});
+
+test('周期按钮只修改独立小组件周期，保持互换方向、刷新间隔及主页配置',async()=>{
+ const storage=fakeStorage(),svc=service(storage,async()=>{});let reloads=0;
+ const host={AppIntentManager:{register:x=>x},AppIntentProtocol:{AppIntent:1},Widget:{reloadAll(){reloads++}}};
+ const action=loadTS('app_intents.tsx',{scripting:host,'./service':svc}).exports.SetExchangePeriod;
+ const initial={base:'JPY',quote:'USD',days:365,minutes:120};svc.saveWidget(initial);
+ for(const days of [7,30,1]){
+  await action.perform(String(days));assert.deepEqual(plain(svc.readWidget()),{...initial,days});
+ }
+ await action.perform('365');assert.equal(svc.readWidget().days,1);assert.equal(reloads,3);
+ assert.equal(storage.get('config.v1'),null);assert.equal(storage.get('settings.v1'),null);
 });

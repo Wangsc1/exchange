@@ -1,7 +1,7 @@
 import { Button, HStack, Image, RoundedRectangle, Spacer, SVG, Text, VStack, Widget } from 'scripting'
 import { CURRENCY_MAP, PERIODS, SOURCE_MAP, smoothPath, statistics, convert, Settings } from './core'
 import { readSettings, readWidget, widgetData, WidgetData as Quote } from './service'
-import { SwapExchangePair } from './app_intents'
+import { SwapExchangePair, SetExchangePeriod } from './app_intents'
 
 type DC = { light: string; dark: string }
 const C = (light: string, dark: string): DC => ({ light, dark })
@@ -94,15 +94,33 @@ function curve(data:WidgetData,width:number,height:number){
  const points=rows.map(r=>[2+(Date.parse(r.date)-first)/(span||1)*(width-4),high===low?height/2:3+(high-r.rate)/(high-low)*(height-6)])
  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width*3}" height="${height*3}" viewBox="0 0 ${width} ${height}"><path d="${smoothPath(points)}" fill="none" stroke="${curveColor}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 }
+const shortcuts=[{days:1,label:'24小时'},{days:7,label:'7天'},{days:30,label:'1月'}]
+function PeriodButtons({days,width,large}:{days:number;width:number;large:boolean}){
+ const segment=(width-8)/3
+ return <HStack spacing={4} frame={{width}}>
+  {shortcuts.map(item=>{
+   const selected=days===item.days
+   return <Button key={String(item.days)} buttonStyle="plain" intent={SetExchangePeriod(String(item.days))}>
+    <HStack frame={{width:segment,height:large?24:20}} background={<RoundedRectangle cornerRadius={7} fill={selected?'#C51D5B':chip}/>}>
+     <Text font={large?11:10} fontWeight="semibold" foregroundStyle={selected?'#FFFFFF':ink} lineLimit={1} minScaleFactor={0.75}>{item.label}</Text>
+    </HStack>
+   </Button>
+  })}
+ </HStack>
+}
 function Trend({data,large,unit}:{data:WidgetData;large:boolean;unit:string}){
  const {days}=data.config,rows=data.records,valid=rows.length>1
  const label=PERIODS.find(p=>p.days===days)!.label
  const period=`${data.staleTrend?'缓存 · ':''}${label}`
- const width=Math.floor(Widget.displaySize.width-(large?36:28)),height=large?39:31
+ const note=data.staleTrend?period:shortcuts.some(item=>item.days===days)?'':label
+ const width=Math.floor(Widget.displaySize.width-(large?36:28)),height=large?39:note?22:31
  const w=large?width:Math.floor(width*.48)
- return <VStack spacing={large?3:5} alignment="leading" frame={{width:w}}>
-  {large?null:<Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.7}>{period}</Text>}
-  {large?<Text font={11} lineLimit={1} minScaleFactor={0.5} foregroundStyle={gray}>{unit}</Text>:null}
+ return <VStack spacing={large||note?3:5} alignment="leading" frame={{width:w}}>
+  {large?<HStack spacing={6}>
+   <Text font={11} lineLimit={1} minScaleFactor={0.5} foregroundStyle={gray}>{unit}</Text><Spacer minLength={0}/>
+   <PeriodButtons days={days} width={Math.min(150,w*.53)} large/>
+  </HStack>:<PeriodButtons days={days} width={w} large={false}/>}
+  {large||!note?null:<Text font={9} foregroundStyle={gray} lineLimit={1}>{note}</Text>}
   {valid?<SVG code={curve(data,w,height)} resizable frame={{width:w,height}}/>:<Text font={11} foregroundStyle={gray}>暂无走势</Text>}
   {large?null:<Metrics data={data} compact/>}
   {large?<HStack spacing={2}>
