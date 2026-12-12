@@ -52,17 +52,6 @@ function Caption({data}:{data:WidgetData}){
  const source=data.source==='ecb'?'欧洲央行':SOURCE_MAP.get(data.source)?.name.replace('Frankfurter · ','')
  return <Text font={8.5} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.65}>{`${data.offline?'缓存':'数据'} ${stamp(data.date)}${data.settings.showSource?' · '+source:''}`}</Text>
 }
-function CurrencyBadge({code}:{code:string}){
- return <HStack padding={{horizontal:7,vertical:3}} background={<RoundedRectangle cornerRadius={6} fill={chip}/>}>
-   <Text font={11} fontWeight="bold" foregroundStyle={ink}>{code}</Text>
-  </HStack>
-}
-function Label({code,subtitle}:{code:string;subtitle:string}){
- return <HStack spacing={7}>
-  <CurrencyBadge code={code}/>
-  <Text font={22} fontWeight="semibold" foregroundStyle={ink} lineLimit={1} minScaleFactor={0.5}>{subtitle}</Text>
- </HStack>
-}
 function Swap({data}:{data:WidgetData}){
  const {base,quote}=data.config
  return <Button buttonStyle="plain" intent={SwapExchangePair(`${base}/${quote}`)}>
@@ -73,15 +62,16 @@ function Swap({data}:{data:WidgetData}){
 }
 function PairValues({data,large=false}:{data:WidgetData;large?:boolean}){
  const {base,quote}=data.config
+ const small=Widget.family==='systemSmall'
  const codeWidth=39
- const row=(code:string,value:string)=><HStack spacing={large?12:7} frame={{maxWidth:'infinity',height:large?36:26}}>
+ const row=(code:string,value:string)=><HStack spacing={large?12:7} frame={{maxWidth:'infinity',height:large?36:small?24:26}}>
   <HStack frame={{width:codeWidth,height:20}} background={<RoundedRectangle cornerRadius={6} fill={chip}/>}>
    <Text font={11} fontWeight="bold" foregroundStyle={ink} lineLimit={1} minScaleFactor={0.75}>{code}</Text>
   </HStack>
-  <Text font={large?28:22} fontWeight="semibold" foregroundStyle={ink} lineLimit={1} minScaleFactor={0.35}>{value}</Text>
+  <Text font={large?28:small?20:22} fontWeight="semibold" foregroundStyle={ink} lineLimit={1} minScaleFactor={0.35}>{value}</Text>
   <Spacer minLength={0}/>
  </HStack>
- return <VStack alignment="leading" spacing={10} frame={{maxWidth:'infinity'}}>
+ return <VStack alignment="leading" spacing={small?4:10} frame={{maxWidth:'infinity'}}>
   {row(base,data.principal)}
   <HStack frame={{width:codeWidth}}><Swap data={data}/></HStack>
   {row(quote,data.result)}
@@ -148,8 +138,7 @@ function Metrics({data,compact=false}:{data:WidgetData;compact?:boolean}){
 function Face({data}:{data:WidgetData}){
  const {base,quote}=data.config,unit=`1 ${base} = ${unitRate(data.rate)} ${quote}`
  if(Widget.family==='systemSmall')return <VStack alignment="leading" spacing={3} frame={full}>
-  <Label code={base} subtitle={data.principal}/><Spacer/>
-  <Label code={quote} subtitle={data.result}/><Spacer/>
+  <PairValues data={data}/><Spacer minLength={0}/>
   <Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.55}>{unit}</Text><Caption data={data}/>
  </VStack>
  if(Widget.family==='systemMedium')return <HStack spacing={10} frame={full}>

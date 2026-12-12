@@ -49,12 +49,14 @@ async function render(family,rows,settings={},days=1){
  const content=view.children[0];
  assert.deepEqual(plain(content.props.padding),{horizontal:family==='systemLarge'?18:14,vertical:11});
  if(rows&&family==='systemSmall'){
-  const parts=content.children[0].children,principal=parts[0].children[1];
+  const parts=content.children[0].children[0].children,principal=parts[0].children[1];
   const upper=parts[0].children[0],lower=parts[2].children[0],result=parts[2].children[1];
   assert.equal(parts[2].type,'HStack');assert.deepEqual(plain(result.props),plain(principal.props));
   assert.equal(lower.props.background.type,'RoundedRectangle');assert.deepEqual(plain(lower.props),plain(upper.props));
   assert.equal(lower.children[0].children[0],'CNY');assert.match(result.children[0],/^[0-9,.]+$/);
-  assert.deepEqual(plain(principal.props.foregroundStyle),{light:'#1C1C1E',dark:'#FFFFFF'});assert.equal(principal.props.fontWeight,'semibold');assert.equal(principal.props.font,22);
+  assert.deepEqual(plain(principal.props.foregroundStyle),{light:'#1C1C1E',dark:'#FFFFFF'});assert.equal(principal.props.fontWeight,'semibold');assert.equal(principal.props.font,20);
+  assert.equal(parts[1].props.frame.width,upper.props.frame.width);
+  assert.equal(parts[1].children[0].type,'Button');assert.equal(parts[1].children[0].props.intent,'USD/CNY');
  }
  if(rows&&family!=='systemSmall'){
   const face=content.children[0],left=family==='systemLarge'?face.children[0]:face.children[0].children[1];
@@ -83,7 +85,7 @@ async function render(family,rows,settings={},days=1){
  assert.ok(Math.abs(+options.reloadPolicy.date-Date.now()-3600000)<1000);return JSON.stringify(view);
 }
 test('主屏三尺寸真实 JSX：圆滑玫红曲线、涨跌、详情统计、缺数据提示',async()=>{
- const small=await render('systemSmall',records);assert.match(small,/700\.00/);assert.doesNotMatch(small,/svg|Button/);
+ const small=await render('systemSmall',records);assert.match(small,/700\.00/);assert.doesNotMatch(small,/svg|period:/);
  for(const f of ['systemMedium','systemLarge']){
   const text=await render(f,records);assert.match(text,/stroke-linejoin/);assert.ok(text.includes('#ef2c73'));assert.match(text,/ Q\d/);assert.match(text,/\+1\.4286%/);assert.match(text,/USD\/CNY/);
   assert.ok(!text.includes('5,000 USD'));assert.ok(text.includes('涨跌'));assert.doesNotMatch(text,/NaN|Infinity/);
