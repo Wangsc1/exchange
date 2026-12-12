@@ -68,10 +68,10 @@ async function render(family,rows,settings={},days=1){
  }
  assert.ok(Math.abs(+options.reloadPolicy.date-Date.now()-3600000)<1000);return JSON.stringify(view);
 }
-test('主屏三尺寸真实 JSX：圆滑蓝线、涨跌、详情统计、缺数据提示',async()=>{
+test('主屏三尺寸真实 JSX：圆滑玫红曲线、涨跌、详情统计、缺数据提示',async()=>{
  const small=await render('systemSmall',records);assert.match(small,/700\.00/);assert.doesNotMatch(small,/svg|Button/);
  for(const f of ['systemMedium','systemLarge']){
-  const text=await render(f,records);assert.match(text,/stroke-linejoin/);assert.ok(text.includes('#3985FF'));assert.match(text,/ Q\d/);assert.match(text,/\+1\.4286%/);assert.match(text,/USD\/CNY/);
+  const text=await render(f,records);assert.match(text,/stroke-linejoin/);assert.ok(text.includes('#ef2c73'));assert.match(text,/ Q\d/);assert.match(text,/\+1\.4286%/);assert.match(text,/USD\/CNY/);
   assert.ok(!text.includes('5,000 USD'));assert.ok(text.includes('涨跌'));assert.doesNotMatch(text,/NaN|Infinity/);
   const empty=await render(f,[]);assert.match(empty,/暂无走势/);assert.doesNotMatch(empty,/svg|0\.00%/);
   assert.match(await render(f,null),/暂无可用汇率/);

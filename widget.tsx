@@ -32,7 +32,7 @@ const BG = {
 
 const ink = C("#1C1C1E", "#FFFFFF")
 const gray = C("#5E6068", "#8E8E93")
-const blue='#3985FF',chip=C('#DDE9F2','#374150')
+const curveColor='#ef2c73',chip=C('#DDE9F2','#374150')
 const full={maxWidth:'infinity',maxHeight:'infinity'} as const
 type WidgetData=Quote & {settings:Settings; principal:string; result:string; money:(n:number)=>string}
 function name(code:string,data:WidgetData){
@@ -92,7 +92,7 @@ function curve(data:WidgetData,width:number,height:number){
  const rows=data.records,first=Date.parse(rows[0].date),span=Date.parse(rows[rows.length-1].date)-first
  const {high,low}=statistics(rows)
  const points=rows.map(r=>[2+(Date.parse(r.date)-first)/(span||1)*(width-4),high===low?height/2:3+(high-r.rate)/(high-low)*(height-6)])
- return `<svg xmlns="http://www.w3.org/2000/svg" width="${width*3}" height="${height*3}" viewBox="0 0 ${width} ${height}"><path d="${smoothPath(points)}" fill="none" stroke="${blue}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+ return `<svg xmlns="http://www.w3.org/2000/svg" width="${width*3}" height="${height*3}" viewBox="0 0 ${width} ${height}"><path d="${smoothPath(points)}" fill="none" stroke="${curveColor}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 }
 function Trend({data,large,unit}:{data:WidgetData;large:boolean;unit:string}){
  const {days}=data.config,rows=data.records,valid=rows.length>1
