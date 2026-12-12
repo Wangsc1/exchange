@@ -39,6 +39,11 @@ async function render(family,rows){
  }};
  loadTS('widget.tsx',{scripting:host,'./app_intents':{SwapExchangePair:s=>s},'./core':Core,'./service':svc},{React});
  const {view,options}=await output;assert.equal(options.reloadPolicy.policy,'after');
+ assert.equal(view.props.widgetBackground,'#1C1C1E');assert.equal(view.props.padding,undefined);
+ assert.equal(view.props.frame.maxWidth,'infinity');assert.equal(view.props.frame.maxHeight,'infinity');
+ const content=view.children[0];
+ assert.deepEqual(plain(content.props.padding),{horizontal:family==='systemLarge'?18:14,vertical:11});
+ if(rows&&family==='systemLarge')assert.equal(content.children[0].children[1].children[2].props.frame.height,6);
  assert.ok(Math.abs(+options.reloadPolicy.date-Date.now()-3600000)<1000);return JSON.stringify(view);
 }
 test('主屏三尺寸真实 JSX：圆滑蓝线、涨跌、金额表、缺数据提示',async()=>{

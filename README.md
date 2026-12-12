@@ -1,6 +1,6 @@
 # 汇率
 
-面向 **iPhone Scripting App**的法币参考汇率工具。当前 **1.5.17**。仅供参考，不是实时成交价、银行或银行卡结算报价。支持约160种法币，另含少量加密货币与贵金属（仅开源源提供，非央行汇率）。
+面向 **iPhone Scripting App**的法币参考汇率工具。当前 **1.5.18**。仅供参考，不是实时成交价、银行或银行卡结算报价。支持约160种法币，另含少量加密货币与贵金属（仅开源源提供，非央行汇率）。
 
 ## 一键导入
 
@@ -46,12 +46,12 @@
 ## 换算设置
 
 - 开关40×24px灰色胶囊：开为 `#4d5157` 灰底、14px白点靠右；关为透明底、1.5px灰边框、14px灰点靠左。整行60px热区，保留 `role=switch` / `aria-checked`，浅色同样清晰。
-- **货币符号**默认开，控制名称后符号；**显示换算汇率源**默认开，控制主页来源/日期行，不隐藏设置中的永久数据署名。
+- **货币符号**默认开，控制名称后符号；**显示换算汇率源**默认开，控制主页来源/日期行，不隐藏汇率源选择页中的数据署名。
 - **换算汇率源**显示名称、简短说明及对勾；保存后返回设置，立即重新取数，遵守各源缓存和限频。
 - **货币默认值**：1/10/100/1,000/10,000，默认100；影响启动时主页金额、后续基准点击、详情基准金额、恢复列表及AC/删空，不擅自改动正在输入的金额。
 - **小数点位数**：设置→「小数点设置」→「法定货币」。新选项仅无（0）/2/4/6/8位，行高64px、标签17px、灰色示例14px（`1,234`、`1,234.00`等）、右侧对勾，无卡片边框。保存后返回小数点设置，当前值即时同步。旧合法0–8位（含奇数）保留至主动新选，默认仍2位，不静默重置。主页/详情金额及最高最低平均按该位数显示，涨跌百分比仍4位。
 - **恢复默认币种列表**需confirm二次确认，恢复默认六币、基准CNY和当前默认金额，不重置其余设置或缓存。
-- 设置底部「汇率 版本 1.5.17」来自core.ts VERSION。
+- 设置底部「汇率 版本 1.5.18」来自core.ts VERSION。
 
 没有当地货币开关：Intl/navigator.language不能可靠读取系统货币，故不猜测、不修改配置。没有更多设置，不扩大行情范围；加密货币与贵金属只在所选来源提供时出现。
 
@@ -71,7 +71,7 @@
 | boe | Frankfurter BOE：`/rates?providers=BOE&base=EUR` | 英格兰银行现货汇率，约27种，日期可能比其他源晚一天。 |
 | amcm | Frankfurter AMCM：`/rates?providers=AMCM&base=EUR` | 澳门金管局银行间中间价，含澳门币，约18种。 |
 | mas | Frankfurter MAS：`/rates?providers=MAS&base=EUR` | 新加坡金管局汇率，约22种。 |
-| er | `https://open.er-api.com/v6/latest/EUR` | ExchangeRate-API开放端点，166币种、每日更新；[免费说明](https://www.exchangerate-api.com/docs/free)允许个人/商业换算与缓存，要求署名/限频，禁止再分发原始数据。设置页永久提供方链接，无原始数据下载；一小时内最多尝试一次（含失败）。[条款](https://www.exchangerate-api.com/terms)。 |
+| er | `https://open.er-api.com/v6/latest/EUR` | ExchangeRate-API开放端点，166币种、每日更新；[免费说明](https://www.exchangerate-api.com/docs/free)允许个人/商业换算与缓存，要求署名/限频，禁止再分发原始数据。汇率源选择页提供署名链接，无原始数据下载；一小时内最多尝试一次（含失败）。[条款](https://www.exchangerate-api.com/terms)。 |
 | fawaz-cdn | `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/eur.json` | [开源项目](https://github.com/fawazahmed0/exchange-api)免费、每日更新，[CC0](https://github.com/fawazahmed0/exchange-api/blob/main/LICENSE)。CDN日期可滞后，原始小写代码，仅保留 `CURRENCIES` 目录内的法币及8种加密货币、4种贵金属。 |
 | fawaz-pages | `https://latest.currency-api.pages.dev/v1/currencies/eur.json` | 同一开源项目Cloudflare端点，每日数据；与CDN独立选择/缓存，可能日期不同，不混合报价。 |
 | float | `https://www.floatrates.com/daily/eur.json` | [官方免费JSON feeds](https://www.floatrates.com/json-feeds.html)明确邀请使用，称每12小时更新；146报价，EUR请求基准按1补入，解析字符串汇率/GMT日期。未发现额外公开商业授权条款，免费依据为官方免费feeds，未来政策可能变更。 |
@@ -121,7 +121,7 @@ SAFE/H.10/InforEuro/CBR直接连接官方；ECB、BOC及BDI、NBP、CBKKW、LB�
 
 全部端点无需API key；HTML/XML/API仍可能因手机网络、站点防护或结构变化不可用，未绕过验证码或访问控制。源码不内嵌行情数据，仅在用户设备取数并存本地私有缓存，不提供原始数据下载/再分发。
 
-**使用边界：SAFE和CBR条款有许可限制。仓库仅提供客户端取数与换算代码，不打包或提供原始行情下载，也未获得权利人商业/公开再分发许可。商业使用、转载或对外提供数据服务前，应另行核实并取得所需许可；不可把公开可访问当作无限授权。** EU和美联储须保留署名、转换说明及非背书声明；设置底部已提供官方链接。
+**使用边界：SAFE和CBR条款有许可限制。仓库仅提供客户端取数与换算代码，不打包或提供原始行情下载，也未获得权利人商业/公开再分发许可。商业使用、转载或对外提供数据服务前，应另行核实并取得所需许可；不可把公开可访问当作无限授权。** EU和美联储须保留署名、转换说明及非背书声明；汇率源选择页已提供官方链接。
 
 Frankfurter免费API仍遵守各提供方条款。不保证SLA和交易准确性。主页仅显示 `src.name | 日期`（仅附离线/异常警告），长说明仅设置与README显示。
 
@@ -139,7 +139,7 @@ Frankfurter免费API仍遵守各提供方条款。不保证SLA和交易准确性
 
 使用当前Scripting App。[一键导入](https://scripting.fun/import_scripts?urls=["https%3A%2F%2Fgithub.com%2FWangsc1%2Fexchange"])；更新用 **Scripting自带长按更新或一键导入**，保留 `script.json.remoteResource.url`，无应用内更新、无update.ts。
 
-本地导入需 `script.json`、`index.tsx`、`navigation.ts`、`core.ts`、`service.ts`、`widget.tsx`、`app_intents.tsx`及完整 `web/`。core/script/version三处同步1.5.17，version.json保留中文摘要和文件清单。
+本地导入需 `script.json`、`index.tsx`、`navigation.ts`、`core.ts`、`service.ts`、`widget.tsx`、`app_intents.tsx`及完整 `web/`。core/script/version三处同步1.5.18，version.json保留中文摘要和文件清单。
 
 ## 开发与验证
 

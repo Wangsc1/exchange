@@ -43,7 +43,7 @@ function Values({data,large}:{data:WidgetData;large:boolean}){
  return <VStack alignment="leading" spacing={2}>
   <Label code={base} subtitle={name(base)}/>
   <Text font={large?27:22} fontWeight="semibold" foregroundStyle={white}>1</Text>
-  {large?<Spacer minLength={4}/>:<HStack><Spacer/><Swap data={data}/><Spacer/></HStack>}
+  {large?<Spacer frame={{height:6}}/>:<HStack><Spacer/><Swap data={data}/><Spacer/></HStack>}
   <Label code={quote} subtitle={name(quote)}/>
   <Text font={large?29:23} foregroundStyle={blue} fontWeight="semibold" lineLimit={1} minScaleFactor={0.5}>{amount(data.rate)}</Text>
  </VStack>
@@ -115,6 +115,12 @@ async function run(){
  }catch{
   view=<Text font={12} foregroundStyle={gray} lineLimit={3}>暂无可用汇率，请在换算设置中检查货币对或刷新</Text>
  }
- Widget.present(<VStack widgetBackground="#1C1C1E" padding={{horizontal:Widget.family==='systemLarge'?18:14,vertical:11}} frame={full}>{view}</VStack>,{reloadPolicy:{policy:'after',date:new Date(Date.now()+minutes*60000)}})
+ // 背景和内容分层，避免内容的内边距也把背景向内缩。
+ Widget.present(
+  <VStack spacing={0} frame={full} widgetBackground="#1C1C1E">
+   <VStack spacing={0} frame={full} padding={{horizontal:Widget.family==='systemLarge'?18:14,vertical:11}}>{view}</VStack>
+  </VStack>,
+  {reloadPolicy:{policy:'after',date:new Date(Date.now()+minutes*60000)}}
+ )
 }
 run()

@@ -346,6 +346,7 @@ async function updateSettings(field,value){
  finally{settingsSaving=false;buttons.forEach(b=>b.disabled=false);}
 }
 function renderChoices(field,title){
+ $('sourceCredits').hidden=field!=='source';
  $('choiceTitle').textContent=title;const box=$('choiceRows'),frag=document.createDocumentFragment();
  const items=field==='source'?Core.SOURCES.map(s=>[s.key,s.name,s.description]):[1,10,100,1000,10000].map(v=>[v,INT_FORMAT.format(v),'']);
  for(const [value,label,desc] of items){const b=element('button',undefined,'currency');b.setAttribute('role','radio');b.setAttribute('aria-checked',String(settings[field]===value));const labels=element('span',undefined,'labels');labels.append(element('span',label));if(desc)labels.append(element('small',desc));b.append(labels,element('span',settings[field]===value?'✓':'','check'));b.onclick=()=>updateSettings(field,value);frag.append(b);}
