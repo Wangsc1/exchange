@@ -29,13 +29,13 @@ test('六周期调用真实业务路径，报价和走势分别回退，缺报�
  assert.equal((await slow.widgetData(config,'ecb',true,false,5)).records.length,3);
  assert.equal(slow.cachedWidget({...config,base:'JPY'},'ecb',true).records.length,0);
 });
-async function render(family,rows,settings={},days=1){
+async function render(family,rows,settings={},days=1,offline=false){
  const host=Object.fromEntries(['Button','HStack','VStack','Text','SVG','Spacer','Image','RoundedRectangle'].map(x=>[x,x]));
  let done;const output=new Promise(r=>done=r);
  host.Widget={family,displaySize:{width:330},present:(view,options)=>done({view,options})};
  const React={createElement(type,props,...children){return typeof type==='function'?type({...props,children}):{type,props,children}}};
  const svc={readSettings:()=>({...Core.normalizeSettings(null),...settings}),readWidget:()=>({...config,days}),widgetData:async(w,source,trend)=>{
-  if(!rows)throw Error('offline');return {snapshot:fixture,config:w,source,rate:7,date:fixture.date,records:trend?rows:[]};
+  if(!rows)throw Error('offline');return {snapshot:fixture,config:w,source,offline,rate:7,date:fixture.date,records:trend?rows:[]};
  }};
  loadTS('widget.tsx',{scripting:host,'./app_intents':{SwapExchangePair:s=>s,SetExchangePeriod:s=>'period:'+s},'./core':Core,'./service':svc},{React});
  const {view,options}=await output;assert.equal(options.reloadPolicy.policy,'after');
@@ -132,4 +132,14 @@ test('周期按钮只修改独立小组件周期，保持互换方向、刷新�
  }
  await action.perform('365');assert.equal(svc.readWidget().days,1);assert.equal(reloads,3);
  assert.equal(storage.get('config.v1'),null);assert.equal(storage.get('settings.v1'),null);
+});
+
+test('三尺寸左下角仅显示来源和缓存状态，大号仍有曲线起止日期',async()=>{
+ for(const family of ['systemSmall','systemMedium','systemLarge']){
+  const text=await render(family,records);
+  assert.ok(text.includes('"欧洲央行"'));assert.doesNotMatch(text,/数据 |1月2日/);
+  if(family==='systemLarge'){assert.match(text,/1月1日/);assert.match(text,/1月4日/);}
+  assert.ok((await render(family,records,{},1,true)).includes('"缓存 · 欧洲央行"'));
+  assert.ok((await render(family,records,{showSource:false},1,true)).includes('"缓存"'));
+ }
 });

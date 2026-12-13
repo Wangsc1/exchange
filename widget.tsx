@@ -50,7 +50,8 @@ function stamp(date:string){
 function Caption({data}:{data:WidgetData}){
  if(!data.settings.showSource&&!data.offline)return null
  const source=data.source==='ecb'?'欧洲央行':SOURCE_MAP.get(data.source)?.name.replace('Frankfurter · ','')
- return <Text font={8.5} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.65}>{`${data.offline?'缓存':'数据'} ${stamp(data.date)}${data.settings.showSource?' · '+source:''}`}</Text>
+ const caption=[data.offline?'缓存':'',data.settings.showSource?source:''].filter(Boolean).join(' · ')
+ return <Text font={8.5} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.65}>{caption}</Text>
 }
 function Swap({data}:{data:WidgetData}){
  const {base,quote}=data.config
