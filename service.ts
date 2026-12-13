@@ -19,7 +19,14 @@ export function readConfig(){return Core.normalizeConfig(Storage.get('config.v1'
 export function saveConfig(value:unknown){const c=Core.normalizeConfig(value);const v=value as Core.Config;if(!v||!Array.isArray(v.codes)||v.codes.length!==c.codes.length||v.codes.some((x,i)=>x!==c.codes[i])||v.base!==c.base||v.amount!==c.amount)throw new Error('配置格式不正确');if(!Storage.set('config.v1',c))throw new Error('配置保存失败');return c}
 export function readSettings(){return Core.normalizeSettings(Storage.get('settings.v1'))}
 export function saveSettings(value:unknown){const c=Core.normalizeSettings(value);const v=value as Core.Settings;if(!v||Object.keys(c).some(k=>v[k as keyof Core.Settings]!==c[k as keyof Core.Settings]))throw new Error('设置格式不正确');if(!Storage.set('settings.v1',c))throw new Error('设置保存失败');return c}
+// 同一运行环境只合并相同来源的在途网络请求，不合并不同来源的缓存命中。
+const pendingLatest=new Map<string,Promise<Awaited<ReturnType<typeof fetchLatest>>>>()
 export async function latest(key=readSettings().source,force=false){
+ const active=pendingLatest.get(key)
+ if(active)return active
+ return fetchLatest(key,force)
+}
+async function fetchLatest(key:string,force:boolean){
  const source=Core.SOURCE_MAP.get(key);if(!source)throw new Error('未知汇率源')
  const now=Date.now(),stampKey=source.cache+'.fetchedAt',stamp=Storage.get<number>(stampKey)
  // 开放端点每小时最多请求一次；其他日更源也避免前后台反复取数。
@@ -28,10 +35,23 @@ export async function latest(key=readSettings().source,force=false){
  const attemptKey=source.cache+'.attemptAt',attempt=Storage.get<number>(attemptKey)
  if(key==='er'&&typeof attempt==='number'&&now-attempt>=0&&now-attempt<3600000){try{return {value:Core.validateSnapshot(store.get(source.cache)),offline:true,warning:'开放端点请求限频，使用本源缓存',fetchedAt:typeof stamp==='number'?stamp:null,source:key}}catch{throw new Error('开放端点请求限频，且没有可用缓存，请稍后重试')}}
  if(key==='er')Storage.set(attemptKey,now)
- const result=await Core.cached(store,source.cache,async()=>{try{return Core.parseSource(key,await sourceData(key,source.url))}catch(e){throw new Error(source.name+'：'+(e instanceof Error?e.message:'取数失败'))}},Core.validateSnapshot)
- const fetchedAt=result.offline?(typeof stamp==='number'?stamp:null):Date.now()
- if(!result.offline&&fetchedAt&&!result.warning&&!Storage.set(stampKey,fetchedAt))result.warning='成功取得时间保存失败'
- return {...result,fetchedAt,source:key}
+ const request=async()=>{
+  const result=await Core.cached(store,source.cache,async()=>{
+   try{return Core.parseSource(key,await sourceData(key,source.url))}
+   catch(e){throw new Error(source.name+'：'+(e instanceof Error?e.message:'取数失败'))}
+  },Core.validateSnapshot,(current,incoming)=>{
+   // App 和小组件不共享内存；落盘前重新检查本源已有报价和本次请求期间的更新。
+   const last=Storage.get<number>(stampKey)
+   return current.date>incoming.date || (current.date===incoming.date&&typeof last==='number'&&last!==stamp&&last>=now)
+  })
+  const last=Storage.get<number>(stampKey)
+  const fetchedAt=result.offline?(typeof last==='number'?last:null):Date.now()
+  if(!result.offline&&fetchedAt&&!result.warning&&!Storage.set(stampKey,fetchedAt))result.warning='成功取得时间保存失败'
+  return {...result,fetchedAt,source:key}
+ }
+ const pending=request()
+ pendingLatest.set(key,pending)
+ try{return await pending}finally{pendingLatest.delete(key)}
 }
 export async function history(params:{base:string;quote:string;days:number;end:string}){
   const {base,quote,days,end}=params
@@ -49,10 +69,15 @@ async function yahoo(code:string,range:string,interval:string):Promise<Core.Poin
   const path=`/v8/finance/chart/USD${code}=X?interval=${interval}&range=${range}`,h={'User-Agent':'Mozilla/5.0'}
   try{return Core.parseYahoo(await json('https://query1.finance.yahoo.com'+path,h))}catch{return Core.parseYahoo(await json('https://query2.finance.yahoo.com'+path,h))}
 }
+// 旧交叉序列缺少两边各自的时间戳，不能验证时差；单边美元序列仍可复用。
+function intradayKey(base:string,quote:string,hours:number){
+ const prefix=base==='USD'||quote==='USD'?'intraday':'intraday.v2'
+ return `${prefix}.${base}.${quote}.${hours}`
+}
 export async function intraday(params:{base:string;quote:string;hours:number}){
   const {base,quote,hours}=params
   if(!Core.CURRENCY_MAP.has(base)||!Core.CURRENCY_MAP.has(quote)||base===quote||(hours!==24&&hours!==168))throw new Error('日内周期无效')
-  const key=`intraday.${base}.${quote}.${hours}`,range=hours===24?'2d':'7d',interval=hours===24?'15m':'30m'
+  const key=intradayKey(base,quote,hours),range=hours===24?'2d':'7d',interval=hours===24?'15m':'30m'
   const result=await Core.cached(store,key,async()=>{const [a,b]=await Promise.all([yahoo(base,range,interval),yahoo(quote,range,interval)]);return Core.crossIntraday(base,quote,a,b,hours)},x=>Core.validateIntraday(x,base,quote))
   recordHistoryKey(key)
   return result
@@ -80,7 +105,7 @@ export function cachedWidget(config:Core.WidgetConfig,source:string,trend:boolea
  if(trend){
   const {base,quote,days}=config
   try{
-   if(days===1||days===7)data.records=Core.validateIntraday(store.get(`intraday.${base}.${quote}.${days*24}`),base,quote)
+   if(days===1||days===7)data.records=Core.validateIntraday(store.get(intradayKey(base,quote,days*24)),base,quote)
    else {
     const {from,to}=Core.historyRange(data.date,days)
     data.records=Core.parseHistory(store.get(`history.ecb.${base}.${quote}.${days}`),base,quote,from,to)

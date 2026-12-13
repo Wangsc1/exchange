@@ -44,3 +44,44 @@ test('history.keys存储损坏为非数组时自动自愈，不中断历史与�
  assert.deepEqual(plain(storage.get('history.keys')),['history.ecb.USD.CNY.30']);
  assert.throws(()=>C.parseSource('unknown-source',{}),/未知汇率源/);
 });
+
+test('同源并发共享请求，完成或失败后释放，不影响其他来源',async()=>{
+ const storage=fakeStorage();let count=0,fail=false;
+ const svc=service(storage,async()=>{count++;if(fail)throw Error('offline');return {ok:true,json:async()=>({date:s.date,eur:s.rates})}});
+ const read=()=>svc.latest('fawaz-pages',true);
+ const [a,b]=await Promise.all([read(),read(),svc.latest('fawaz-cdn')]);
+ assert.equal(count,2);assert.deepEqual(plain(a),plain(b));
+ fail=true;assert.ok((await read()).offline);fail=false;assert.equal((await read()).offline,false);assert.equal(count,4);
+ const empty=service(fakeStorage(),async()=>{throw Error('no data')});
+ await assert.rejects(empty.latest('er'),/没有可用缓存/);await assert.rejects(empty.latest('er'),/限频/);
+});
+test('独立运行环境共享缓存时，迟到的旧报价不能覆盖更新的行情和取得时间',async()=>{
+ const store=fakeStorage(),key='fawaz-pages',cache=C.SOURCE_MAP.get(key).cache;
+ let release;const pending=new Promise(r=>release=r);
+ const slow=service(store,async()=>({ok:true,json:()=>pending}));
+ const fast=service(store,async()=>({ok:true,json:async()=>({date:'2026-12-12',eur:s.rates})}));
+ const late=slow.latest(key);await fast.latest(key,true);
+ const stamp=store.get(cache+'.fetchedAt');release({date:'2026-12-11',eur:{...s.rates,USD:1.9}});
+ const result=await late;
+ assert.equal(result.value.date,'2026-12-12');assert.equal(store.get(cache).date,'2026-12-12');assert.equal(store.get(cache+'.fetchedAt'),stamp);
+ assert.equal((await slow.latest(key)).value.rates.USD,s.rates.USD);
+});
+test('日内交叉只沿用一个采样间隔内的报价；禁止跨天错配、窗口外重叠和旧版无时差校验缓存',async()=>{
+ const p=(minute,v)=>({t:minute*60000,v});const a=[p(0,150),p(10,151)];
+ const cross=(b,hours=24)=>C.crossIntraday('JPY','CNY',a,b,hours);
+ assert.throws(()=>cross([p(5760,7),p(5775,7.2)]),/不足/);
+ assert.throws(()=>cross([p(0,7),p(10,7.3),p(5760,7)]),/不足/);
+ for(const [hours,step] of [[24,15],[168,30]]){
+  const rows=cross([p(0,7),p(10+step,7.2),p(11+step,7.4)],hours);
+  assert.equal(rows.length,3);near(rows.at(-1).rate,7.2/151);
+ }
+ const store=fakeStorage({'intraday.JPY.CNY.24':cross([p(0,7),p(10,7.3)])});
+ await assert.rejects(service(store,async()=>{throw Error('offline')}).intraday({base:'JPY',quote:'CNY',hours:24}),/没有可用缓存/);
+});
+test('同日报价乱序保留请求期间已更新的缓存，后续新请求仍能更新',async()=>{
+ const store=fakeStorage(),key='fawaz-pages';let release;const delay=new Promise(r=>release=r);
+ const api=body=>service(store,async()=>({ok:true,json:async()=>body}));
+ const body=USD=>({date:s.date,eur:{...s.rates,USD}});
+ const old=api(delay).latest(key);await api(body(1.3)).latest(key);release(body(1.1));
+ assert.equal((await old).value.rates.USD,1.3);assert.equal((await api(body(1.4)).latest(key,true)).value.rates.USD,1.4);
+});

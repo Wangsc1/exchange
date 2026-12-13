@@ -98,3 +98,34 @@ test('修改货币默认值保存期间触发系统pop返回主页，完成后�
   assert.equal(a.saves.filter(v=>v.codes).at(-1).amount,1000);
  }finally{finish();await a.close();}
 });
+
+test('原生启动读取配置和设置期间不允许按键写入默认列表，随后按真实配置保存',async()=>{
+ let release,finish;
+ const config=new Promise(r=>release=r),settings=new Promise(r=>finish=r);
+ const custom={codes:['JPY','CNY','USD','CAD','AUD','CHF'],base:'JPY',amount:3};
+ const a=await boot({config,settings});
+ try{
+  key(a,'5');await a.click('clear');await a.click('equals');assert.equal(a.saves.length,0);
+  release(custom);await tick();key(a,'6');await tick();assert.equal(a.saves.length,0);
+  finish({...plain(Core.normalizeSettings(null)),defaultAmount:1000});await tick();
+  assert.equal(a.document.getElementById('expression').textContent,'1000 JPY');
+  key(a,'7');await tick();assert.deepEqual(a.saves,[{...custom,amount:7}]);
+ }finally{release(custom);finish(Core.normalizeSettings(null));await a.close();}
+});
+test('非基准换币后可继续未完成算式，再选当前基准也不结算；真正替换基准仍等值',async()=>{
+ const a=await boot();const expr=()=>a.document.getElementById('expression').textContent;
+ const replace=async(index,code)=>{a.document.querySelectorAll('.swipe.left')[index].click();await tick();choose(a,code);await tick();};
+ try{
+  key(a,'2');key(a,'+');await replace(0,'JPY');assert.equal(expr(),'2+ CNY');
+  await replace(1,'CNY');assert.equal(expr(),'2+ CNY');key(a,'3');await a.click('equals');assert.equal(expr(),'5 CNY');
+  await replace(1,'USD');assert.equal(a.session.state.config.base,'USD');
+  assert.equal(a.session.state.config.amount,Core.convert(5,'CNY','USD',fixture));
+ }finally{await a.close();}
+});
+test('启动读取失败时不能把占位配置保存为用户配置',async()=>{
+ let fail;const config=new Promise((_,reject)=>fail=reject);const a=await boot({config});
+ try{
+  fail(Error('读取失败'));await tick();key(a,'5');await a.click('clear');a.window.__exchangeOpenSettings();await tick();
+  assert.equal(a.saves.length,0);assert.equal(a.page,'home');assert.match(a.document.getElementById('source').textContent,/配置读取失败/);
+ }finally{await a.close();}
+});

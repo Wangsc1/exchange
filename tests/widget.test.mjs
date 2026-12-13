@@ -143,3 +143,10 @@ test('三尺寸左下角仅显示来源和缓存状态，大号仍有曲线起�
   assert.ok((await render(family,records,{showSource:false},1,true)).includes('"缓存"'));
  }
 });
+test('小组件超时只使用经过新时差规则计算的双币交叉缓存',async()=>{
+ const w={...config,base:'JPY'},store=fakeStorage({'rates.ecb.v2':fixture,'intraday.JPY.CNY.24':records.map(r=>({...r,base:'JPY'}))});
+ const svc=service(store,async()=>({ok:true,json:async()=>yahoo}));
+ assert.equal(svc.cachedWidget(w,'ecb',true).records.length,0);
+ const fresh=await svc.intraday({base:w.base,quote:w.quote,hours:24});
+ const cached=svc.cachedWidget(w,'ecb',true);assert.ok(cached.staleTrend);assert.equal(cached.records.length,3);assert.deepEqual(plain(cached.records),plain(fresh.value));
+});

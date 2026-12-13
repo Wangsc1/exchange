@@ -322,9 +322,18 @@ function statistics(records) {
     return { high, low, average: sum / records.length, change: (records[records.length - 1].rate / records[0].rate - 1) * 100 };
 }
 // 缓存必须重新校验；网络/HTTP/解析失败时仅返回真实缓存，并显式标记离线。
-async function cached(store, key, load, validate) {
+async function cached(store, key, load, validate, preferExisting) {
     try {
         const value = validate(await load());
+        if (preferExisting) {
+            let current;
+            try {
+                current = validate(store.get(key));
+            }
+            catch { /* 空或损坏的缓存允许正常替换 */ }
+            if (current !== undefined && preferExisting(current, value))
+                return { value: current, offline: true, warning: '收到较旧报价，保留本源较新缓存' };
+        }
         const saved = store.set(key, value);
         return { value, offline: false, warning: saved ? '' : '缓存保存失败，下次离线可能不可用' };
     }
@@ -337,7 +346,7 @@ async function cached(store, key, load, validate) {
         }
     }
 }
-exports.VERSION = '1.5.39';
+exports.VERSION = '1.5.40';
 function parseYahoo(data) {
     const r = data?.chart?.result?.[0];
     const ts = r?.timestamp, close = r?.indicators?.quote?.[0]?.close;
@@ -358,22 +367,26 @@ function crossIntraday(base, quote, a, b, hours) {
     for (const p of B)
         timeSet.add(p.t);
     const times = [...timeSet].sort((x, y) => x - y);
-    let i = 0, j = 0, va = a ? 0 : 1, vb = b ? 0 : 1;
-    const raw = [];
+    // 两条非美元序列只向前沿用一个采样间隔，不用陈旧报价拼出新行情。
+    // 截止点取最新原始时间，不能因一条序列停更而把窗口回移到几天前。
+    const maxLag = (hours === 24 ? 15 : 30) * 60000, from = times[times.length - 1] - hours * 3600000;
+    let i = 0, j = 0;
+    const cut = [];
     for (const t of times) {
         while (i < A.length && A[i].t <= t)
-            va = A[i++].v;
+            i++;
         while (j < B.length && B[j].t <= t)
-            vb = B[j++].v;
+            j++;
+        if (t < from)
+            continue;
+        const left = A[i - 1], right = B[j - 1];
+        if (a && (!left || t - left.t > maxLag))
+            continue;
+        if (b && (!right || t - right.t > maxLag))
+            continue;
+        const va = a ? left.v : 1, vb = b ? right.v : 1;
         if (va > 0 && vb > 0)
-            raw.push({ t, rate: vb / va });
-    }
-    if (raw.length < 2)
-        throw new Error('日内行情数据不足');
-    const from = raw[raw.length - 1].t - hours * 3600000, cut = [];
-    for (const item of raw) {
-        if (item.t >= from)
-            cut.push({ date: new Date(item.t).toISOString(), base, quote, rate: item.rate });
+            cut.push({ date: new Date(t).toISOString(), base, quote, rate: vb / va });
     }
     if (cut.length < 2)
         throw new Error('日内行情数据不足');

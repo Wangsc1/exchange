@@ -75,6 +75,7 @@ function decimalFormat(d) {
 function numberText(n) { return PLAIN_FORMAT.format(n); }
 function formatted(n) { return decimalFormat(settings.decimals).format(n); }
 function persist() {
+  if(!ready)return;
   const value = { codes: [...config.codes], base: config.base, amount: config.amount };
   saveQueue = saveQueue.catch(() => {}).then(() => bridge('save', value)).catch(e => toast(e.message));
 }
@@ -142,7 +143,7 @@ function render() {
   $('source').textContent = `${src.name} | ${snapshot ? snapshot.date : '暂无数据'}${offline ? ' | 离线缓存' : ''}${warning ? ' | ' + warning : ''}`;
 }
 async function refresh() {
-  if(!active)return;
+  if(!active||!ready)return;
   const token = ++refreshToken, key = settings.source; busy = true;
   warning = ''; if (!snapshot) offline = false; render();
   try { const r = await bridge('latest', key); if(token !== refreshToken)return; snapshot = Core.validateSnapshot(r.value); offline = !!r.offline; warning = r.warning || ''; fetchedAt = r.fetchedAt || null; const missing=config.codes.filter(c=>!snapshot.rates[c]);if(missing.length){const note='本源不覆盖已选 '+missing.join('/')+'，保留配置不自动折算，请切换缺失行或换源';warning=[warning,note].filter(Boolean).join('；');} if (warning) toast(warning); }
@@ -152,7 +153,12 @@ async function refresh() {
 
 function restoreDefaultAmount(){config.amount=settings.defaultAmount;expr=numberText(config.amount);fresh=true;edited=false;persist();render();}
 function input(key) {
-  if(key==='⌫'&&!edited)return; // 灰显默认值不可退格；数字键仍替换并进入编辑态。
+  if(!ready)return;
+  if(key==='⌫'&&!edited){
+    // 灰显金额本身受保护，追加的运算符可撤回；下一位仍替换灰显金额。
+    if(/[+×÷-]$/.test(expr)){expr=expr.slice(0,-1);fresh=true;render();}
+    return;
+  }
   // keyInput 的零占位不能用于判断删空：先查看退格后的原始表达式是否还含数字。
   if(key==='AC'||(key==='⌫'&&!/[0-9]/.test(expr.slice(0,-1)))){restoreDefaultAmount();return;}
   if(/^[0-9.]$/.test(key))edited=true;
@@ -230,7 +236,13 @@ function renderSelector() {
       b.disabled = selection.kind === 'row' ? configSet.has(c.code) && c.code !== currentSelected : selection.kind === 'base' ? c.code === detailQuote : c.code === detailBase;
       b.onclick = () => {
         try {
-          if (selection.kind === 'row') { if(config.base===config.codes[selection.index]&&!snapshot.rates[config.base])throw new Error('旧基准币无本源汇率，不能折算金额；请先点击有汇率的行设为基准，再替换缺失行'); config = Core.replaceCurrency(config, selection.index, c.code, snapshot); expr = numberText(config.amount); fresh = true; persist(); render(); }
+          if (selection.kind === 'row') {
+            const previousBase=config.base;
+            if(previousBase===config.codes[selection.index]&&!snapshot.rates[previousBase])throw new Error('旧基准币无本源汇率，不能折算金额；请先点击有汇率的行设为基准，再替换缺失行');
+            config=Core.replaceCurrency(config,selection.index,c.code,snapshot);
+            if(config.base!==previousBase){expr=numberText(config.amount);fresh=true;}
+            persist();render();
+          }
           else if (selection.kind === 'base') { detailAmount = settings.defaultAmount; detailBase = c.code; }
           else detailQuote = c.code;
           show(selection.back, 'back');
@@ -299,7 +311,10 @@ async function loadHistory() {
     const stats = Core.statistics(records), scale = detailAmount, fixed = v => formatted(v * scale);
     $('historyStatus').textContent = [result.offline ? '离线缓存' : '', result.warning || ''].filter(Boolean).join(' · ');
     chart(records, stats); $('chartDates').append(element('span', timeLabel(records[0].date)), element('span', timeLabel(records[records.length - 1].date)));
-    [['最高', stats.high], ['最低', stats.low], ['平均', stats.average], ['涨跌', stats.change]].forEach(([label, value]) => { const box = element('div'); box.append(element('label', label), element('strong', label === '涨跌' ? `${value >= 0 ? '+' : ''}${value.toFixed(4)}%` : fixed(value))); $('stats').append(box); });
+    const change=records.length<2?'—':`${stats.change>=0?'+':''}${stats.change.toFixed(4)}%`;
+    for(const [label,value] of [['最高',fixed(stats.high)],['最低',fixed(stats.low)],['平均',fixed(stats.average)],['涨跌',change]]){
+      const box=element('div');box.append(element('label',label),element('strong',value));$('stats').append(box);
+    }
   } catch (e) { if (token === historyToken) $('historyStatus').textContent = e.message; }
 }
 function chart(records,stats) {
@@ -332,7 +347,17 @@ async function start(){
  page=BOOT.page||'home';
  if(BOOT.state){applyState(BOOT.state);ready=true;mount();if(page==='detail'&&(!snapshot||needsRefresh)){needsRefresh=false;await refresh();if(snapshot)renderDetail();}return;}
  mount();
- try{config=Core.normalizeConfig(await bridge('config'));settings=Core.normalizeSettings(await bridge('settings'));config.amount=settings.defaultAmount;expr=numberText(config.amount);ready=true;mount();}catch(e){ready=true;toast(e.message);}
+ // 初始占位列表不能写回本地；仅在配置和设置全部就绪后开放输入。
+ const controls=document.querySelectorAll('#keyboard button,#clear,#equals,#settings');
+ controls.forEach(button=>button.disabled=true);
+ try{
+  const saved=Core.normalizeConfig(await bridge('config'));
+  settings=Core.normalizeSettings(await bridge('settings'));
+  config={...saved,amount:settings.defaultAmount};expr=numberText(config.amount);
+ }catch(e){
+  $('source').textContent='配置读取失败，请重新打开汇率';toast(e.message);return;
+ }
+ ready=true;controls.forEach(button=>button.disabled=false);mount();
  await refresh();
 }
 start();
@@ -392,7 +417,7 @@ function renderDecimalChoices(){
 }
 function openDecimalChoices(){show('decimalChoices');}
 $('fiatDecimals').onclick=openDecimalChoices;
-function openSettings(){if(NATIVE&&(!ready||!active))return;renderSettings();show('menu');}
+function openSettings(){if(!ready||!active)return;renderSettings();show('menu');}
 window.__exchangeOpenSettings=openSettings;
 $('settings').onclick=openSettings;
 $('resetCurrencies').onclick=()=>{if(!confirm('恢复默认币种列表？将恢复 USD、CNY、CAD、EUR、GBP、AUD，并以人民币为基准。'))return;config={codes:[...Core.DEFAULT_CODES],base:'CNY',amount:settings.defaultAmount};expr=numberText(config.amount);fresh=true;edited=false;persist();render();toast('已恢复默认币种列表');};

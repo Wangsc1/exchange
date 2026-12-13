@@ -235,11 +235,20 @@ export function statistics(records:Rate[]) {
 }
 export type CacheStore = {get:(key:string)=>unknown;set:(key:string,value:unknown)=>boolean}
 // 缓存必须重新校验；网络/HTTP/解析失败时仅返回真实缓存，并显式标记离线。
-export async function cached<T>(store:CacheStore,key:string,load:()=>Promise<unknown>,validate:(x:unknown)=>T):Promise<{value:T;offline:boolean;warning:string}> {
-  try {const value=validate(await load()); const saved=store.set(key,value); return {value,offline:false,warning:saved?'':'缓存保存失败，下次离线可能不可用'}}
+export async function cached<T>(store:CacheStore,key:string,load:()=>Promise<unknown>,validate:(x:unknown)=>T,preferExisting?:(current:T,incoming:T)=>boolean):Promise<{value:T;offline:boolean;warning:string}> {
+  try {
+    const value=validate(await load())
+    if(preferExisting){
+      let current:T|undefined
+      try{current=validate(store.get(key))}catch{/* 空或损坏的缓存允许正常替换 */}
+      if(current!==undefined&&preferExisting(current,value))return {value:current,offline:true,warning:'收到较旧报价，保留本源较新缓存'}
+    }
+    const saved=store.set(key,value)
+    return {value,offline:false,warning:saved?'':'缓存保存失败，下次离线可能不可用'}
+  }
   catch(e) {try{return {value:validate(store.get(key)),offline:true,warning:`连接失败，使用缓存：${e instanceof Error?e.message:'未知错误'}`}}catch{throw new Error(`无法取得数据且没有可用缓存：${e instanceof Error?e.message:'未知错误'}`)}}
 }
-export const VERSION='1.5.39'
+export const VERSION='1.5.40'
 
 // ---- 24时/7天：日内行情（Yahoo Finance 非官方图表接口），以 USD 为中间腿交叉计算 ----
 export type Point={t:number;v:number}
@@ -256,11 +265,21 @@ export function crossIntraday(base:string,quote:string,a:Point[]|null,b:Point[]|
   const A=a||[],B=b||[],timeSet=new Set<number>()
   for(const p of A)timeSet.add(p.t);for(const p of B)timeSet.add(p.t)
   const times=[...timeSet].sort((x,y)=>x-y)
-  let i=0,j=0,va=a?0:1,vb=b?0:1;const raw:{t:number;rate:number}[]=[]
-  for(const t of times){while(i<A.length&&A[i].t<=t)va=A[i++].v;while(j<B.length&&B[j].t<=t)vb=B[j++].v;if(va>0&&vb>0)raw.push({t,rate:vb/va})}
-  if(raw.length<2) throw new Error('日内行情数据不足')
-  const from=raw[raw.length-1].t-hours*3600000,cut:Rate[]=[]
-  for(const item of raw){if(item.t>=from)cut.push({date:new Date(item.t).toISOString(),base,quote,rate:item.rate})}
+  // 两条非美元序列只向前沿用一个采样间隔，不用陈旧报价拼出新行情。
+  // 截止点取最新原始时间，不能因一条序列停更而把窗口回移到几天前。
+  const maxLag=(hours===24?15:30)*60000,from=times[times.length-1]-hours*3600000
+  let i=0,j=0
+  const cut:Rate[]=[]
+  for(const t of times){
+    while(i<A.length&&A[i].t<=t)i++
+    while(j<B.length&&B[j].t<=t)j++
+    if(t<from)continue
+    const left=A[i-1],right=B[j-1]
+    if(a&&(!left||t-left.t>maxLag))continue
+    if(b&&(!right||t-right.t>maxLag))continue
+    const va=a?left.v:1,vb=b?right.v:1
+    if(va>0&&vb>0)cut.push({date:new Date(t).toISOString(),base,quote,rate:vb/va})
+  }
   if(cut.length<2) throw new Error('日内行情数据不足')
   return cut
 }

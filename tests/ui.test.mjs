@@ -193,3 +193,24 @@ test('桌面小组件只在换算设置中读取，独立选币、周期、间�
   await a.click('settings');assert.equal(select('quote').value,'JPY');
  }finally{await a.close();}
 });
+
+test('灰显金额仅可退掉追加的运算符，下一位数字仍替换默认值',async()=>{
+ const a=await boot({settings:{...plain(Core.normalizeSettings(null)),defaultAmount:1000}});
+ try{
+  for(const op of ['+','-','×','÷']){
+   key(a,op);key(a,'⌫');key(a,'⌫');
+   assert.equal(a.document.getElementById('expression').textContent,'1000 CNY');
+   assert.equal(a.document.getElementById('rows').classList.contains('edited'),false);
+  }
+  key(a,'4');assert.equal(a.document.getElementById('expression').textContent,'4 CNY');
+ }finally{await a.close();}
+});
+test('单点保留高低均值但不虚报涨跌，两点同价才显示零涨跌',async()=>{
+ const a=await boot({intraday:({base,quote})=>['00','01'].map(h=>({date:`2026-01-02T${h}:00:00Z`,base,quote,rate:2}))});
+ try{
+  a.document.querySelector('.swipe.right').click();await tick();
+  const values=()=>[...a.document.querySelectorAll('#stats strong')].map(e=>e.textContent);
+  assert.equal(values()[3],'+0.0000%');a.document.querySelectorAll('#periods button')[2].click();await tick();
+  assert.deepEqual(values(),['700.00','700.00','700.00','—']);
+ }finally{await a.close();}
+});
