@@ -1,6 +1,6 @@
 {
-  "version": "1.5.41",
-  "notes": "更新汇率脚本图标，采用渐变底色与双向兑换箭头。",
+  "version": "1.5.42",
+  "notes": "优化脚本卡片和导入图标的边缘显示。",
   "files": [
     "index.tsx",
     "widget.tsx",
