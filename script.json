@@ -3,9 +3,10 @@
   "localizedNames": {
     "zh": "汇率"
   },
+  "iconImage": "https://raw.githubusercontent.com/Wangsc1/exchange/main/assets/icon.png?v=1.5.41",
   "icon": "banknote",
   "color": "#58bfc0",
-  "version": "1.5.40",
+  "version": "1.5.41",
   "description": "法币参考汇率、约160种币种、多官方汇率源与真实走势",
   "localizedDescriptions": {
     "zh": "法币参考汇率、约160种币种、多官方汇率源与真实走势"
