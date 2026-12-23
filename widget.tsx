@@ -9,7 +9,7 @@ const C = (light: string, dark: string): DC => ({ light, dark })
 // 与中国电信桌面小组件相同的纯白 / 深灰背景。
 const BG=C('#FFFFFF','#242424')
 const ink=C('#1C1C1E','#FFFFFF'),gray=C('#656569','#B0B0B3')
-const blue=C('#265BD5','#96BCFF'),chip=C('#F2F2F4','#242426')
+const blue=C('#265BD5','#96BCFF'),chip=C('#F2F2F4','#000000')
 const card=C('#F5F5F7','#303032'),track=C('#E9E9EB','#1C1C1E')
 const highlight=C('#C51D5B','#FF81A2'),line=C('#DEDEE0','#38383A')
 const full={maxWidth:'infinity',maxHeight:'infinity'} as const
