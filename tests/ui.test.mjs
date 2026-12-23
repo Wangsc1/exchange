@@ -244,3 +244,23 @@ test('滑查不等间距走势按最近实际时间取点，切换周期后清�
   d.querySelectorAll('#periods button')[1].click();await tick();assert.ok(d.getElementById('cursor').hidden);
  }finally{await a.close();}
 });
+
+test('侧滑面板贴对应外沿：左滑露出右侧详情，右滑露出左侧换币，另一侧始终收起',async()=>{
+ const css=readFileSync(root+'web/style.css','utf8');
+ assert.match(css,/\.swipe\.right\{[^}]*\bright:0;/);
+ assert.match(css,/\.swipe\.left\{[^}]*\bleft:0;/);
+ assert.match(css,/\.swipe\{[^}]*color:#fff;/);
+ const a=await boot();try{
+  const row=a.document.querySelector('.row.active'),content=row.querySelector('.rowContent');
+  Object.defineProperty(row,'clientWidth',{value:368});content.setPointerCapture=()=>{};
+  const send=(type,x)=>content.dispatchEvent(new a.window.PointerEvent(type,{clientX:x,clientY:30,pointerId:1}));
+  for(const [from,to,side,other] of [[330,38,'right','left'],[38,330,'left','right']]){
+   send('pointerdown',from);send('pointermove',to);
+   assert.equal(row.querySelector('.'+side).style.width,'292px');
+   assert.equal(row.querySelector('.'+other).style.width,'');
+   assert.equal(content.style.transform,`translateX(${to-from}px)`);
+   send('pointercancel',to);assert.equal(row.querySelector('.'+side).style.width,'');
+   assert.equal(content.style.transform,'');
+  }
+ }finally{await a.close();}
+});
