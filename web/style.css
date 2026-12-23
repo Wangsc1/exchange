@@ -69,7 +69,9 @@ h1{font-size:17px;font-weight:650;margin:0}
 #bigAmount{font-size:42px;font-weight:750;line-height:1.2;letter-spacing:-.04em;padding:15px 0 7px;white-space:nowrap;overflow-x:auto}
 #bigAmount small{font-size:16px;letter-spacing:0;margin-left:8px;font-weight:600;color:var(--muted)}
 .quoteLine{display:flex;align-items:center;justify-content:space-between;color:var(--muted);gap:8px;font-size:12px;font-weight:650;flex-wrap:wrap}
-#changeBadge{border-radius:7px;padding:3px 6px;background:var(--bg);font-weight:750}
+/* 让常驻的单位汇率与异步涨跌幅等高，避免行情返回时撑高卡片。 */
+.quoteLine>span{padding-block:3px}
+#changeBadge{border-radius:7px;padding-inline:6px;background:var(--bg);font-weight:750}
 .positive{color:var(--accent)}
 .negative{color:var(--danger)}
 .graphBox{margin:14px 0;padding:15px 12px}
