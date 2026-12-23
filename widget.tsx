@@ -6,8 +6,8 @@ import { SwapExchangePair, SetExchangePeriod } from './app_intents'
 type DC = { light: string; dark: string }
 const C = (light: string, dark: string): DC => ({ light, dark })
 
-// 整块背景随系统切换纯白和纯黑；灰阶底色区分按钮、货币代码和分隔线。
-const BG=C('#FFFFFF','#000000')
+// 与中国电信桌面小组件相同的纯白 / 深灰背景。
+const BG=C('#FFFFFF','#242424')
 const ink=C('#1C1C1E','#FFFFFF'),gray=C('#656569','#B0B0B3')
 const blue=C('#265BD5','#96BCFF'),chip=C('#F2F2F4','#242426')
 const card=C('#F5F5F7','#303032'),track=C('#E9E9EB','#1C1C1E')
@@ -69,15 +69,15 @@ function curve(data:WidgetData,width:number,height:number){
  const {high,low}=statistics(rows)
  const points=rows.map(r=>[4+(Date.parse(r.date)-first)/(span||1)*(width-9),high===low?height/2:5+(high-r.rate)/(high-low)*(height-10)])
  const d=smoothPath(points),[x]=points[points.length-1]
- // 日夜图共用同一路径，末端不加标记，曲线下方以同色渐隐。
- const svg=(color:string)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${width*3}" height="${height*3}" viewBox="0 0 ${width} ${height}">
+ // 深浅模式共用玫红曲线与渐变，末端不加标记。
+ const color='#ef2c73'
+ return `<svg xmlns="http://www.w3.org/2000/svg" width="${width*3}" height="${height*3}" viewBox="0 0 ${width} ${height}">
   <defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
    <stop offset="0%" stop-color="${color}" stop-opacity=".2"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/>
   </linearGradient></defs>
   <path d="${d} L${x} ${height} H4 Z" fill="url(#area)"/>
   <path d="${d}" fill="none" stroke="${color}" stroke-width="${height>50?2.1:1.7}" stroke-linecap="round" stroke-linejoin="round"/>
  </svg>`
- return {light:svg('#ef2c73'),dark:svg('#d1d1d6')}
 }
 const shortcuts=[{days:1,label:'24小时'},{days:7,label:'7天'},{days:30,label:'1月'}]
 function PeriodButtons({days,width,large}:{days:number;width:number;large:boolean}){

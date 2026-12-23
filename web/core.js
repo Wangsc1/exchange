@@ -353,7 +353,7 @@ async function cached(store, key, load, validate, preferExisting) {
         }
     }
 }
-exports.VERSION = '1.5.48';
+exports.VERSION = '1.5.49';
 function parseYahoo(data) {
     const r = data?.chart?.result?.[0];
     const ts = r?.timestamp, close = r?.indicators?.quote?.[0]?.close;
