@@ -29,6 +29,11 @@ test('六周期调用真实业务路径，报价和走势分别回退，缺报�
  assert.equal((await slow.widgetData(config,'ecb',true,false,5)).records.length,3);
  assert.equal(slow.cachedWidget({...config,base:'JPY'},'ecb',true).records.length,0);
 });
+function checkChipColor(chip,swap){
+ const fill=swap.children[0].children[0].props.background.props.fill;
+ assert.equal(fill.dark,'#303032');
+ assert.deepEqual(plain(chip.props.background.props.fill),{light:'#F2F2F4',dark:fill.dark});
+}
 async function render(family,rows,settings={},days=1,offline=false,displaySize={width:330,height:164}){
  const host=Object.fromEntries(['Button','HStack','VStack','Text','SVG','Spacer','Image','RoundedRectangle'].map(x=>[x,x]));
  let done;const output=new Promise(r=>done=r);
@@ -57,7 +62,7 @@ async function render(family,rows,settings={},days=1,offline=false,displaySize={
   const parts=stack.children.filter(c=>c.type==='HStack'),principal=parts[0].children[1];
   const upper=parts[0].children[0],lower=parts[2].children[0],result=parts[2].children[1];
   assert.equal(parts[2].type,'HStack');assert.deepEqual(plain(result.props),plain(principal.props));
-  assert.equal(lower.props.background.type,'RoundedRectangle');assert.deepEqual(plain(lower.props.background.props.fill),{light:'#F2F2F4',dark:'#000000'});assert.deepEqual(plain(lower.props),plain(upper.props));
+  assert.equal(lower.props.background.type,'RoundedRectangle');checkChipColor(lower,parts[1]);assert.deepEqual(plain(lower.props),plain(upper.props));
   assert.equal(lower.children[0].children[0],'CNY');assert.match(result.children[0],/^[0-9,.]+$/);
   assert.deepEqual(plain(principal.props.foregroundStyle),{light:'#1C1C1E',dark:'#FFFFFF'});assert.equal(principal.props.fontWeight,'bold');assert.equal(principal.props.font,20);
   assert.equal(parts[1].props.frame.width,upper.props.frame.width);
@@ -82,7 +87,7 @@ async function render(family,rows,settings={},days=1,offline=false,displaySize={
   for(const [index,code] of [[0,'USD'],[2,'CNY']]){
    const row=left.children[index];assert.equal(row.type,'HStack');
    assert.equal(row.children[0].children[0].children[0],code);
-   assert.deepEqual(plain(row.children[0].props.background.props.fill),{light:'#F2F2F4',dark:'#000000'});
+   checkChipColor(row.children[0],left.children[1]);
    assert.equal(row.children[0].props.frame.width,left.children[1].props.frame.width);
    const large=family==='systemLarge';
    assert.equal(row.children[large?1:2].type,'Spacer');

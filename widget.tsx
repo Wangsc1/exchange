@@ -13,8 +13,8 @@ const gradient = (from:string,to:string) => ({
 })
 const BG = {light:gradient('#F2F2F9','#B9C5D4'),dark:gradient('#576776','#172732')}
 const ink=C('#1C1C1E','#FFFFFF'),gray=C('#656569','#B0B0B3')
-const blue=C('#265BD5','#96BCFF'),chip=C('#F2F2F4','#000000')
 const card=C('#F5F5F7','#303032'),track=C('#E9E9EB','#1C1C1E')
+const blue=C('#265BD5','#96BCFF'),chip=C('#F2F2F4',card.dark)
 const highlight=C('#C51D5B','#FF81A2'),line=C('#DEDEE0','#38383A')
 const full={maxWidth:'infinity',maxHeight:'infinity'} as const
 type WidgetData=Quote & {settings:Settings; principal:string; result:string; money:(n:number)=>string}
