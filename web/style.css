@@ -114,7 +114,7 @@ h1{font-size:17px;font-weight:650;margin:0}
 .currency .check{margin-left:auto;color:var(--check);font-size:20px}
 .currency+.currency{box-shadow:inset 0 1px var(--line)}
 #currencyList .currency+.currency{position:relative;box-shadow:none}
-#currencyList .currency+.currency::before{content:"";position:absolute;top:0;left:22px;right:22px;height:1px;background:var(--line);pointer-events:none}
+#currencyList .currency:not([aria-pressed=true])+.currency::before{content:"";position:absolute;top:0;left:22px;right:22px;height:1px;background:var(--line);pointer-events:none}
 .groupTitle+.currency,.currency:first-child{border-radius:18px 18px 0 0}
 .currency:has(+.groupAnchor),.currency:last-child{border-bottom-right-radius:18px;border-bottom-left-radius:18px}
 .currency:disabled{opacity:1}
