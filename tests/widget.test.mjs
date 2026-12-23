@@ -39,11 +39,7 @@ async function render(family,rows,settings={},days=1,offline=false,displaySize={
  }};
  loadTS('widget.tsx',{scripting:host,'./app_intents':{SwapExchangePair:s=>s,SetExchangePeriod:s=>'period:'+s},'./core':Core,'./service':svc},{React});
  const {view,options}=await output;assert.equal(options.reloadPolicy.policy,'after');
- for(const [mode,colors] of Object.entries({light:['#FBFCFF','#D2E4FF'],dark:['#17233F','#1B3665']})){
-  const bg=plain(view.props.widgetBackground[mode]);
-  assert.deepEqual(bg.gradient.map(x=>x.color),colors);assert.deepEqual(bg.gradient.map(x=>x.location),[.14,1]);
-  assert.deepEqual(bg.startPoint,{x:0,y:.2});assert.deepEqual(bg.endPoint,{x:1,y:.8});
- }
+ assert.deepEqual(plain(view.props.widgetBackground),{light:'#FFFFFF',dark:'#000000'});
  assert.equal(view.props.padding,undefined);
  assert.equal(view.props.frame.maxWidth,'infinity');assert.equal(view.props.frame.maxHeight,'infinity');
  const content=view.children[0];
@@ -55,9 +51,9 @@ async function render(family,rows,settings={},days=1,offline=false,displaySize={
   const parts=stack.children.filter(c=>c.type==='HStack'),principal=parts[0].children[1];
   const upper=parts[0].children[0],lower=parts[2].children[0],result=parts[2].children[1];
   assert.equal(parts[2].type,'HStack');assert.deepEqual(plain(result.props),plain(principal.props));
-  assert.equal(lower.props.background.type,'RoundedRectangle');assert.deepEqual(plain(lower.props),plain(upper.props));
+  assert.equal(lower.props.background.type,'RoundedRectangle');assert.deepEqual(plain(lower.props.background.props.fill),{light:'#F2F2F4',dark:'#242426'});assert.deepEqual(plain(lower.props),plain(upper.props));
   assert.equal(lower.children[0].children[0],'CNY');assert.match(result.children[0],/^[0-9,.]+$/);
-  assert.deepEqual(plain(principal.props.foregroundStyle),{light:'#152340',dark:'#F3F6FF'});assert.equal(principal.props.fontWeight,'bold');assert.equal(principal.props.font,20);
+  assert.deepEqual(plain(principal.props.foregroundStyle),{light:'#1C1C1E',dark:'#FFFFFF'});assert.equal(principal.props.fontWeight,'bold');assert.equal(principal.props.font,20);
   assert.equal(parts[1].props.frame.width,upper.props.frame.width);
   assert.equal(parts[1].children[0].type,'Button');assert.equal(parts[1].children[0].props.intent,'USD/CNY');
  }
@@ -80,11 +76,12 @@ async function render(family,rows,settings={},days=1,offline=false,displaySize={
   for(const [index,code] of [[0,'USD'],[2,'CNY']]){
    const row=left.children[index];assert.equal(row.type,'HStack');
    assert.equal(row.children[0].children[0].children[0],code);
+   assert.deepEqual(plain(row.children[0].props.background.props.fill),{light:'#F2F2F4',dark:'#242426'});
    assert.equal(row.children[0].props.frame.width,left.children[1].props.frame.width);
    const large=family==='systemLarge';
    assert.equal(row.children[large?1:2].type,'Spacer');
    const amount=row.children[large?2:1];
-   assert.deepEqual(plain(amount.props.foregroundStyle),{light:'#152340',dark:'#F3F6FF'});assert.equal(amount.type,'Text');assert.match(amount.children[0],/^[0-9,.]+$/);
+   assert.deepEqual(plain(amount.props.foregroundStyle),{light:'#1C1C1E',dark:'#FFFFFF'});assert.equal(amount.type,'Text');assert.match(amount.children[0],/^[0-9,.]+$/);
   }
   assert.doesNotMatch(JSON.stringify(left),/美元|人民币|¥|\$/);
  }

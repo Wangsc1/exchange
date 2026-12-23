@@ -1,7 +1,7 @@
-/* 雾蓝 / 深夜蓝。系统控制日夜切换；原生导航和兼容页使用同一份内容。 */
-:root{color-scheme:light dark;--accent:#265bd5;--fg:#152340;--muted:#60708b;--bg:#f4f6fb;--card:#fff;--card-hi:#e9eef8;--press:#edf2fd;--line:#e8edf6;--sel:#dfeaff;--amount:#4d5e7a;--kb:#fff;--kb-op:#e4edff;--chart-grid:#d9e1ef;--danger:#bf424a;--index-bg:#fff;--toast-bg:#1b2c4f;--pink:#ef2c73;--sea:#d2e4ff;--foam:#fbfcff;--chip:#dceaff;--shadow:0 6px 20px #253b7508,0 1px 3px #20346510;--accent-bg:#2f62de;--ring:rgba(43,75,154,.11);--toggle:#4d5157;--check:var(--accent);--toast-border:var(--ring)}
+/* 纯白 / 纯黑。系统控制日夜切换；原生导航和兼容页使用同一份内容。 */
+:root{color-scheme:light dark;--accent:#265bd5;--fg:#1c1c1e;--muted:#656569;--bg:#ffffff;--card:#f5f5f7;--card-hi:#e9e9eb;--press:#e8e8ea;--line:#dedee0;--sel:#e0e0e4;--amount:#56565b;--kb:#f5f5f7;--kb-op:#e9e9eb;--chart-grid:#d9d9db;--danger:#bf424a;--index-bg:#fff;--toast-bg:#28282a;--pink:#ef2c73;--chip:#e9e9eb;--shadow:0 1px 3px #0000000a;--accent-bg:#2f62de;--ring:rgba(0,0,0,.1);--toggle:#4d5157;--check:var(--accent);--toast-border:var(--ring)}
 @media(prefers-color-scheme:dark){
-  :root{--accent:#96bcff;--fg:#f3f6ff;--muted:#a4b3ce;--bg:#0d1425;--card:#18233b;--card-hi:#243451;--press:#263858;--line:#293857;--sel:#233f77;--amount:#c1cde3;--kb:#19263f;--kb-op:#1d3561;--chart-grid:#354464;--danger:#ff8f9b;--index-bg:#202e4a;--toast-bg:#293e69;--pink:#ff6395;--sea:#1b3665;--foam:#17233f;--chip:#223f71;--shadow:0 1px 3px #00091b20;--accent-bg:#94baff;--ring:#bcd6ff12;--toggle:#5d6e8d}
+  :root{--accent:#96bcff;--fg:#fff;--muted:#aaa;--bg:#000000;--card:#1c1c1e;--card-hi:#2c2c2e;--press:#333335;--line:#38383a;--sel:#3a3a3c;--amount:#c4c4c6;--kb:#1c1c1e;--kb-op:#2c2c2e;--chart-grid:#38383a;--danger:#ff8f9b;--index-bg:#2c2c2e;--toast-bg:#38383a;--pink:#ff6395;--chip:#2c2c2e;--shadow:none;--accent-bg:#94baff;--ring:#ffffff1a;--toggle:#636366}
 }
 *{box-sizing:border-box}
 body,button,select,input{font-family:Manrope,-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;font-variant-numeric:tabular-nums;color:var(--fg)}
@@ -31,8 +31,7 @@ h1{font-size:17px;font-weight:650;margin:0}
 .rowContent:active{background:var(--press)}
 .flag{display:grid;place-items:center;width:36px;height:36px;flex-shrink:0;border-radius:50%;background:var(--card-hi) center/cover;box-shadow:inset 0 0 0 1px #0c173615;font-size:19px;overflow:hidden}
 .identity{display:flex;flex-direction:column;gap:3px;flex-shrink:0}
-.codeLine{display:flex;align-items:center;gap:7px;line-height:1.2;font-size:16px;letter-spacing:.015em;font-weight:800}
-.codeLine small{font-size:9px;font-weight:600;background:var(--accent-bg);color:var(--card);border-radius:6px;padding:3px 5px}
+.code{line-height:1.2;font-size:16px;letter-spacing:.015em;font-weight:800}
 .name{color:var(--muted);font-size:11px;max-width:104px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .amount{font-weight:650;font-size:23px;letter-spacing:-.03em;color:var(--amount);margin-left:auto;white-space:nowrap;min-width:0;overflow:hidden;line-height:1.28}
 #home #rows.edited .amount{color:var(--fg)}
@@ -61,22 +60,26 @@ h1{font-size:17px;font-weight:650;margin:0}
 /* 详情：快照报价和历史统计分开，曲线按实际观测时间排布。 */
 #detail{display:block;overflow-y:auto;text-align:left;padding-left:14px;padding-right:14px}
 .market,.graphBox,#stats>div,#widgetRows,#settingRows,#choiceRows{border-radius:23px;box-shadow:var(--shadow);background:var(--card);overflow:hidden}
-.market{padding:17px 18px 20px;background:linear-gradient(120deg,var(--foam) 14%,var(--sea))}
+.market{padding:17px 18px 20px}
 .pair{gap:6px;display:flex;align-items:center;flex-wrap:wrap}
-.pair button{display:inline-flex;align-items:center;background:var(--card);gap:7px;padding:7px 10px;box-shadow:var(--shadow);font-size:14px;font-weight:750;border-radius:99px}
+.pair button{display:inline-flex;align-items:center;background:var(--bg);gap:7px;padding:7px 10px;box-shadow:var(--shadow);font-size:14px;font-weight:750;border-radius:99px}
 .pair .flag{width:22px;height:22px;font-size:13px}
 .pairArrow{font-size:19px;color:var(--muted)}
 #bigAmount{font-size:42px;font-weight:750;line-height:1.2;letter-spacing:-.04em;padding:15px 0 7px;white-space:nowrap;overflow-x:auto}
 #bigAmount small{font-size:16px;letter-spacing:0;margin-left:8px;font-weight:600;color:var(--muted)}
 .quoteLine{display:flex;align-items:center;justify-content:space-between;color:var(--muted);gap:8px;font-size:12px;font-weight:650;flex-wrap:wrap}
-#changeBadge{border-radius:7px;padding:3px 6px;background:var(--card);font-weight:750}
+#changeBadge{border-radius:7px;padding:3px 6px;background:var(--bg);font-weight:750}
 .positive{color:var(--accent)}
 .negative{color:var(--danger)}
 .graphBox{margin:14px 0;padding:15px 12px}
 #periods{display:flex;border-radius:50px;gap:2px;background:var(--bg);padding:3px}
 #periods button{flex:1;font-size:12px;color:var(--muted);border-radius:40px;padding:8px 0;font-weight:600;white-space:nowrap}
-#periods button.active{background:var(--card);color:var(--accent);font-weight:750;box-shadow:0 2px 6px var(--ring)}
-@media(prefers-color-scheme:dark){#periods button.active{background:var(--sel)}}
+#periods button.active{background:var(--card-hi);color:var(--accent);font-weight:750;box-shadow:0 2px 6px var(--ring)}
+@media(prefers-color-scheme:dark){
+  .pair button,#changeBadge{background:var(--card-hi)}
+  #periods button.active{background:var(--sel)}
+  .name{color:var(--muted)}
+}
 #historyStatus{margin:10px 6px 0;text-align:center}
 #historyStatus:empty,#chart:empty,#chartDates:empty,#stats:empty{display:none}
 #plot{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}
@@ -172,7 +175,7 @@ h1{font-size:17px;font-weight:650;margin:0}
 @media(max-height:685px){
   .page>header{height:50px}
   .flag{width:30px;height:30px}
-  .identity{gap:2px}.codeLine{font-size:15px}.name{font-size:10px}.amount{font-size:21px}
+  .identity{gap:2px}.code{font-size:15px}.name{font-size:10px}.amount{font-size:21px}
   #source{min-height:29px}.expression{height:37px}.expression button{height:30px}
   #keyboard{padding:3px 14px max(9px,env(safe-area-inset-bottom));gap:5px}
   #keyboard button:not(.deleteKey){font-size:21px;border-radius:13px}

@@ -135,10 +135,8 @@ function renderRows() {
     swap.setAttribute('aria-label', '切换' + c.name); info.setAttribute('aria-label', c.name + '汇率详情');
     swap.onclick = () => openSelector({ kind: 'row', index, back: 'home' }); info.onclick = () => openDetail(code);
     const content = element('button', undefined, 'rowContent');
-    const identity=element('span',undefined,'identity'), heading=element('span',undefined,'codeLine');
-    heading.append(element('span',code,'code'));
-    if(selected)heading.append(element('small','基准'));
-    identity.append(heading,element('span',`${c.name}${settings.symbols ? ' ' + c.symbol : ''}`,'name'));
+    const identity=element('span',undefined,'identity');
+    identity.append(element('span',code,'code'),element('span',`${c.name}${settings.symbols ? ' ' + c.symbol : ''}`,'name'));
     let amount = selected ? config.amount : null;
     try { if (snapshot) amount = Core.convert(config.amount, config.base, code, snapshot); } catch { /* 没有行情的行显示破折号，不合成汇率。 */ }
     content.append(roundFlag(c),identity,element('span',selected ? expr : amount === null ? '—' : formatted(amount),'amount'));

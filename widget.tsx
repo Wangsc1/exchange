@@ -6,16 +6,12 @@ import { SwapExchangePair, SetExchangePeriod } from './app_intents'
 type DC = { light: string; dark: string }
 const C = (light: string, dark: string): DC => ({ light, dark })
 
-// 与 App 卡片相同的雾蓝 / 深夜蓝渐变，背景独立铺满组件。
-const gradient = (from:string,to:string) => ({
-  gradient:[{color:from,location:0.14},{color:to,location:1}],
-  startPoint:{x:0,y:0.2}, endPoint:{x:1,y:0.8},
-})
-const BG = {light:gradient('#FBFCFF','#D2E4FF'),dark:gradient('#17233F','#1B3665')}
-const ink=C('#152340','#F3F6FF'),gray=C('#60708B','#A4B3CE')
-const blue=C('#265BD5','#96BCFF'),chip=C('#DCEAFF','#223F71')
-const card=C('#FFFFFF','#18233B'),track=C('#DFE8F7','#10203A')
-const highlight=C('#C51D5B','#FF81A2'),line=C('#D3DFF3','#31466A')
+// 整块背景随系统切换纯白和纯黑；灰阶底色区分按钮、货币代码和分隔线。
+const BG=C('#FFFFFF','#000000')
+const ink=C('#1C1C1E','#FFFFFF'),gray=C('#656569','#B0B0B3')
+const blue=C('#265BD5','#96BCFF'),chip=C('#F2F2F4','#242426')
+const card=C('#F5F5F7','#303032'),track=C('#E9E9EB','#1C1C1E')
+const highlight=C('#C51D5B','#FF81A2'),line=C('#DEDEE0','#38383A')
 const full={maxWidth:'infinity',maxHeight:'infinity'} as const
 type WidgetData=Quote & {settings:Settings; principal:string; result:string; money:(n:number)=>string}
 function percent(n:number){return `${n>=0?'+':''}${n.toFixed(4)}%`}
