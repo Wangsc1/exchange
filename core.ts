@@ -177,12 +177,16 @@ export function normalizeConfig(value: unknown): Config {
 }
 // 有界十进制输入以整数分数运算。BigInt 只用于本地中间值，不进入配置或 WebView 消息。
 type Fraction={n:bigint;d:bigint}
+// 避免兼容编译把 BigInt 幂运算降级成只接受 Number 的 Math.pow。
+function tenPower(places:number):bigint {
+  return BigInt('1'+'0'.repeat(places))
+}
 function decimal(text:string):Fraction {
   // 用户算式不允许指数；行情和极小的已结算金额可能被 JS 序列化为指数形式。
   const [digits,exponent='0']=text.split('e')
   const scale=(digits.split('.')[1]?.length||0)-Number(exponent)
   const n=BigInt(digits.replace('.',''))
-  return scale<0?{n:n*10n**BigInt(-scale),d:1n}:{n,d:10n**BigInt(scale)}
+  return scale<0?{n:n*tenPower(-scale),d:1n}:{n,d:tenPower(scale)}
 }
 function multiply(a:Fraction,b:Fraction):Fraction {return {n:a.n*b.n,d:a.d*b.d}}
 function divide(a:Fraction,b:Fraction):Fraction {
@@ -195,9 +199,9 @@ function settle({n,d}:Fraction,precision:number):number {
   const abs=n<0n?-n:n
   if(abs>1000000000000000n*d)throw new Error('金额超出范围')
   let exp=abs.toString().length-d.toString().length
-  if(exp>=0?abs<d*10n**BigInt(exp):abs*10n**BigInt(-exp)<d)exp--
+  if(exp>=0?abs<d*tenPower(exp):abs*tenPower(-exp)<d)exp--
   const shift=precision-1-exp // 金额上限为 10^15，移位可为负。
-  const top=abs*10n**BigInt(Math.max(0,shift)),bottom=d*10n**BigInt(Math.max(0,-shift))
+  const top=abs*tenPower(Math.max(0,shift)),bottom=d*tenPower(Math.max(0,-shift))
   const rounded=(top+bottom/2n)/bottom
   const value=Number(`${rounded}e${-shift}`)
   return n<0n&&value!==0?-value:value
@@ -299,7 +303,7 @@ export async function cached<T>(store:CacheStore,key:string,load:()=>Promise<unk
   }
   catch(e) {try{return {value:validate(store.get(key)),offline:true,warning:`连接失败，使用缓存：${e instanceof Error?e.message:'未知错误'}`}}catch{throw new Error(`无法取得数据且没有可用缓存：${e instanceof Error?e.message:'未知错误'}`)}}
 }
-export const VERSION='1.5.55'
+export const VERSION='1.5.56'
 
 // ---- 24时/7天：日内行情（Yahoo Finance 非官方图表接口），以 USD 为中间腿交叉计算 ----
 export type Point={t:number;v:number}

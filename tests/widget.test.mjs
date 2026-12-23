@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Core,fixture,plain,service,loadTS,fakeStorage} from './helpers.mjs';
+import {Core,fixture,plain,service,loadTS,fakeStorage,ts} from './helpers.mjs';
 const config=plain(Core.widgetConfig());
 const records=[7,7.2,6.8,7.1].map((rate,i)=>({rate,base:'USD',quote:'CNY',date:`2026-01-0${i+1}`}));
 const latest=Object.entries(fixture.rates).map(([quote,rate])=>({quote,rate,base:'EUR',date:'2026-01-04'}));
@@ -161,4 +161,20 @@ test('小屏长周期为实际周期预留空间，两个主题共用同一张�
  assert.doesNotMatch(code,/<circle/);
  assert.match(code,/stroke="#ef2c73"/);
  assert.equal((code.match(/stop-color="#ef2c73"/g)||[]).length,2);
+});
+
+// 兼容编译可能将幂运算降级成只接受 Number 的 Math.pow；不能只验证 WebView 的 ES2020 构建。
+test('兼容编译：Cloudflare USD/CNY 手动刷新、组件换算与离线回读均保留十进制精度',async()=>{
+ const target=ts.ScriptTarget.ES2015;
+ const core=loadTS('core.ts',{},{},target).exports;
+ const store=fakeStorage({'settings.v1':{...plain(core.normalizeSettings(null)),source:'fawaz-pages',decimals:4}});
+ const fetch=async url=>({ok:true,json:async()=>url.includes('yahoo')?yahoo:{date:fixture.date,eur:fixture.rates}});
+ const svc=loadTS('service.ts',{'./core':core,scripting:{fetch}},{Storage:store,setTimeout,clearTimeout},target).exports;
+ const prefs=svc.readWidget(),settings=svc.readSettings();
+ const data=await svc.widgetData(prefs,settings.source,true,true,15000);
+ assert.equal(data.rate,7);assert.equal(data.records.length,3);assert.equal(data.offline,false);
+ assert.equal(core.convert(settings.defaultAmount,prefs.base,prefs.quote,data.snapshot).toFixed(settings.decimals),'700.0000');
+ assert.equal(svc.cachedWidget(prefs,settings.source,true).rate,7);
+ assert.equal(core.calculate('0.57-0.535'),.035);assert.equal(core.calculate('0.3-0.2-0.1'),0);
+ assert.equal(core.convert(1,'USD','JPY',{rates:{USD:1e-7,JPY:1e-9}}),.01);
 });

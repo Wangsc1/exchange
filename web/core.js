@@ -218,12 +218,16 @@ function normalizeConfig(value) {
         return { codes: [...exports.DEFAULT_CODES], base: 'CNY', amount: 100 };
     return { codes: [...c.codes], base: c.base, amount: c.amount };
 }
+// 避免兼容编译把 BigInt 幂运算降级成只接受 Number 的 Math.pow。
+function tenPower(places) {
+    return BigInt('1' + '0'.repeat(places));
+}
 function decimal(text) {
     // 用户算式不允许指数；行情和极小的已结算金额可能被 JS 序列化为指数形式。
     const [digits, exponent = '0'] = text.split('e');
     const scale = (digits.split('.')[1]?.length || 0) - Number(exponent);
     const n = BigInt(digits.replace('.', ''));
-    return scale < 0 ? { n: n * 10n ** BigInt(-scale), d: 1n } : { n, d: 10n ** BigInt(scale) };
+    return scale < 0 ? { n: n * tenPower(-scale), d: 1n } : { n, d: tenPower(scale) };
 }
 function multiply(a, b) { return { n: a.n * b.n, d: a.d * b.d }; }
 function divide(a, b) {
@@ -239,10 +243,10 @@ function settle({ n, d }, precision) {
     if (abs > 1000000000000000n * d)
         throw new Error('金额超出范围');
     let exp = abs.toString().length - d.toString().length;
-    if (exp >= 0 ? abs < d * 10n ** BigInt(exp) : abs * 10n ** BigInt(-exp) < d)
+    if (exp >= 0 ? abs < d * tenPower(exp) : abs * tenPower(-exp) < d)
         exp--;
     const shift = precision - 1 - exp; // 金额上限为 10^15，移位可为负。
-    const top = abs * 10n ** BigInt(Math.max(0, shift)), bottom = d * 10n ** BigInt(Math.max(0, -shift));
+    const top = abs * tenPower(Math.max(0, shift)), bottom = d * tenPower(Math.max(0, -shift));
     const rounded = (top + bottom / 2n) / bottom;
     const value = Number(`${rounded}e${-shift}`);
     return n < 0n && value !== 0 ? -value : value;
@@ -389,7 +393,7 @@ async function cached(store, key, load, validate, preferExisting) {
         }
     }
 }
-exports.VERSION = '1.5.55';
+exports.VERSION = '1.5.56';
 function parseYahoo(data) {
     const r = data?.chart?.result?.[0];
     const ts = r?.timestamp, close = r?.indicators?.quote?.[0]?.close;
