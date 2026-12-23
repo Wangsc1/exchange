@@ -3,7 +3,7 @@
 const $ = id => document.getElementById(id);
 const BOOT=window.__exchangeBoot||{},NATIVE=BOOT.native===true;
 let widgetBusy=false, widgetPrefs=null;
-let ready=false,active=true,navigating=false;
+let ready=false,active=true,navigating=false,rowSaving=false,editVersion=0;
 let settings = Core.normalizeSettings(null), fetchedAt = null, refreshToken = 0, settingsSaving = false;
 let config = Core.normalizeConfig(null), snapshot = null, expr = '100', fresh = true, edited = false;
 let offline = false, warning = '', busy = false, page = 'home', toastTimer, saveQueue = Promise.resolve();
@@ -22,7 +22,8 @@ function bridge(action, value) {
     catch (e) { window.__exchangeReply({ id, ok: false, error: '消息发送失败：' + (e && e.message || e) }); }
   });
 }
-function toast(message) { $('toast').textContent = message; $('toast').classList.remove('hidden'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.add('hidden'), 5500); }
+let quoteToast=false;
+function toast(message,fromQuote=false) { quoteToast=fromQuote; $('toast').textContent = message; $('toast').classList.remove('hidden'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.add('hidden'), 5500); }
 const PAGE_IDS=['home','detail','selector','menu','choices','decimalSettings','decimalChoices'];
 let choiceField='source', choiceTitle='换算汇率源', needsRefresh=false;
 function mount(){
@@ -37,8 +38,8 @@ function mount(){
  if(needsRefresh&&(page==='menu'||page==='home')){needsRefresh=false;refresh();}
 }
 // 所有正式子页由原生navigationDestination push/pop；兼容回退仍可独立运行。
-function sharedState(){return {config,settings,snapshot,expr,fresh,edited,offline,warning,fetchedAt,selection,detailBase,detailQuote,detailAmount,period,choiceField,choiceTitle,needsRefresh:needsRefresh||busy};}
-function applyState(s){if(!s)return;config=Core.normalizeConfig(s.config);settings=Core.normalizeSettings(s.settings);snapshot=s.snapshot?Core.validateSnapshot(s.snapshot):null;expr=s.expr??numberText(config.amount);fresh=s.fresh??true;edited=!!s.edited;offline=!!s.offline;warning=s.warning||'';fetchedAt=s.fetchedAt||null;selection=s.selection||null;detailBase=s.detailBase||'CNY';detailQuote=s.detailQuote||'USD';detailAmount=s.detailAmount??settings.defaultAmount;period=Core.PERIODS.some(p=>p.days===s.period)?s.period:1;choiceField=s.choiceField||'source';choiceTitle=s.choiceTitle||'换算汇率源';needsRefresh=!!s.needsRefresh;}
+function sharedState(){return {config,settings,snapshot,editVersion,expr,fresh,edited,offline,warning,fetchedAt,selection,detailBase,detailQuote,detailAmount,period,choiceField,choiceTitle,needsRefresh:needsRefresh||busy};}
+function applyState(s){if(!s)return;editVersion=s.editVersion??0;config=Core.normalizeConfig(s.config);settings=Core.normalizeSettings(s.settings);snapshot=s.snapshot?Core.validateSnapshot(s.snapshot):null;expr=s.expr??numberText(config.amount);fresh=s.fresh??true;edited=!!s.edited;offline=!!s.offline;warning=s.warning||'';fetchedAt=s.fetchedAt||null;selection=s.selection||null;detailBase=s.detailBase||'CNY';detailQuote=s.detailQuote||'USD';detailAmount=s.detailAmount??settings.defaultAmount;period=Core.PERIODS.some(p=>p.days===s.period)?s.period:1;choiceField=s.choiceField||'source';choiceTitle=s.choiceTitle||'换算汇率源';needsRefresh=!!s.needsRefresh;}
 function publish(){if(NATIVE&&ready&&active){try{Promise.resolve(window.webkit.messageHandlers.exchange.postMessage({id:0,action:'state',value:sharedState()})).catch(()=>{});}catch{}}}
 window.__exchangePause=()=>{active=false;refreshToken++;historyToken++;if(busy){busy=false;needsRefresh=true;}};
 window.__exchangeResume=s=>{refreshToken++;historyToken++;busy=false;active=true;navigating=false;applyState(s);mount();if(page==='detail'&&(!snapshot||needsRefresh)){needsRefresh=false;refresh().then(()=>{if(snapshot&&active&&page==='detail')renderDetail();});}};
@@ -176,11 +177,17 @@ function renderRows() {
       if (offset) { offset = 0; setOffset(0, true); return; }
       if (!snapshot) return toast('请先刷新取得汇率');
       if(!snapshot.rates[code])return toast('本源没有'+code+'汇率，请切换此行币种或换源');
-      try { config = { ...config, base: code, amount: settings.defaultAmount }; expr = numberText(settings.defaultAmount); fresh = true; edited = false; persist(); render(); } catch (e) { toast(e.message); }
+      try { editVersion++;config = { ...config, base: code, amount: settings.defaultAmount }; expr = numberText(settings.defaultAmount); fresh = true; edited = false; persist(); render(); } catch (e) { toast(e.message); }
     };
     row.append(swap, info, content); frag.append(row);
   });
   rowsBox.replaceChildren(frag);
+}
+// 网络警告随快照保存；缺币提示必须随当前六行实时重算。
+function quoteWarning(){
+ const missing=snapshot?config.codes.filter(c=>!snapshot.rates[c]):[];
+ const note=missing.length?'本源不覆盖已选 '+missing.join('/')+'，保留配置不自动折算，请切换缺失行或换源':'';
+ return [warning,note].filter(Boolean).join('；');
 }
 function render() {
   renderRows(); publish(); $('expression').textContent = `${expr} ${config.base}`;
@@ -191,15 +198,20 @@ function render() {
   const info=element('span',src.name,'provider');
   info.title=src.name;
   source.replaceChildren(info,document.createTextNode(' | '),element('time',snapshot?snapshot.date:'暂无数据'));
-  source.classList.toggle('warn',!!warning||offline);
-  if(offline||warning)source.append(element('span',[offline?'离线缓存':'',warning].filter(Boolean).join(' · '),'warning'));
+  const message=quoteWarning();
+  if(quoteToast&&!$('toast').classList.contains('hidden')&&$('toast').textContent!==message){
+    if(message)$('toast').textContent=message;
+    else $('toast').classList.add('hidden');
+  }
+  source.classList.toggle('warn',!!message||offline);
+  if(offline||message)source.append(element('span',[offline?'离线缓存':'',message].filter(Boolean).join(' · '),'warning'));
   if(page==='home')fitAmounts();
 }
 async function refresh() {
   if(!active||!ready)return;
   const token = ++refreshToken, key = settings.source; busy = true;
   warning = ''; if (!snapshot) offline = false; render();
-  try { const r = await bridge('latest', key); if(token !== refreshToken)return; snapshot = Core.validateSnapshot(r.value); offline = !!r.offline; warning = r.warning || ''; fetchedAt = r.fetchedAt || null; const missing=config.codes.filter(c=>!snapshot.rates[c]);if(missing.length){const note='本源不覆盖已选 '+missing.join('/')+'，保留配置不自动折算，请切换缺失行或换源';warning=[warning,note].filter(Boolean).join('；');} if (warning) toast(warning); }
+  try { const r = await bridge('latest', key); if(token !== refreshToken)return; snapshot = Core.validateSnapshot(r.value); offline = !!r.offline; warning = r.warning || ''; fetchedAt = r.fetchedAt || null; const message=quoteWarning();if(message)toast(message,true); }
   catch (e) { if(token !== refreshToken)return; snapshot = null; offline = false; warning = e.message; toast(e.message); }
   finally { if(token === refreshToken){busy = false; render(); renderSettings(); if(page==='menu'&&widgetPrefs&&!widgetBusy)renderWidgetSettings();} }
 }
@@ -207,6 +219,7 @@ async function refresh() {
 function restoreDefaultAmount(){config.amount=settings.defaultAmount;expr=numberText(config.amount);fresh=true;edited=false;persist();render();}
 function input(key) {
   if(!ready)return;
+  editVersion++;
   if(key==='⌫'&&!edited){
     // 灰显金额本身受保护，追加的运算符可撤回；下一位仍替换灰显金额。
     if(/[+×÷-]$/.test(expr)){expr=expr.slice(0,-1);fresh=true;render();}
@@ -287,19 +300,29 @@ function renderSelector() {
       if(selected){const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');icon.setAttribute('viewBox','0 0 24 24');for(const [k,v] of Object.entries({d:'M4 12l5 5L20 6',fill:'none',stroke:'currentColor','stroke-width':2,'stroke-linecap':'round','stroke-linejoin':'round'}))path.setAttribute(k,v);icon.append(path);mark.append(icon);}
       b.append(roundFlag(c), labels, mark);
       b.disabled = selection.kind === 'row' ? configSet.has(c.code) && c.code !== currentSelected : selection.kind === 'base' ? c.code === detailQuote : c.code === detailBase;
-      b.onclick = () => {
+      b.onclick = async () => {
+        if(rowSaving||navigating)return;
         try {
           if (selection.kind === 'row') {
             const previousBase=config.base;
             if(previousBase===config.codes[selection.index]&&!snapshot.rates[previousBase])throw new Error('旧基准币无本源汇率，不能折算金额；请先点击有汇率的行设为基准，再替换缺失行');
-            config=Core.replaceCurrency(config,selection.index,c.code,snapshot);
-            if(config.base!==previousBase){expr=numberText(config.amount);fresh=true;}
-            persist();render();
+            const candidate=Core.replaceCurrency(config,selection.index,c.code,snapshot);
+            if(candidate!==config){
+              // 换币必须持久化成功后才能替换当前列表并返回；失败则留在原页重试。
+              rowSaving=true;
+              await saveQueue;
+              await bridge('save',candidate);
+              config=candidate;
+              if(config.base!==previousBase){editVersion++;expr=numberText(config.amount);fresh=true;}
+              render();
+              if(page!=='selector'||!active)return;
+            }
           }
           else if (selection.kind === 'base') { detailAmount = settings.defaultAmount; detailBase = c.code; }
           else detailQuote = c.code;
           show(selection.back, 'back');
         } catch (e) { toast(e.message); }
+        finally { rowSaving=false; }
       };
       frag.append(b);
     }
@@ -392,7 +415,7 @@ async function loadHistory() {
     let records, result;
     if (selected.intraday) {
       result = await bridge('intraday', { base, quote, hours: period === 1 ? 24 : 168 }); if (token !== historyToken) return;
-      records = Core.validateIntraday(result.value, base, quote);
+      records = Core.validateIntraday(result.value, base, quote, selected.days*24);
     } else {
       result = await bridge('history', { base, quote, days: period, end: snapshot.date }); if (token !== historyToken) return;
       const range = Core.historyRange(snapshot.date, period); records = Core.parseHistory(result.value, base, quote, range.from, range.to);
@@ -486,8 +509,19 @@ function renderSettings(){
 async function updateSettings(field,value){
  if(settingsSaving)return;settingsSaving=true;
  const buttons=[...document.querySelectorAll('#settingRows button, #choiceRows button, #decimalChoiceRows button')];buttons.forEach(b=>b.disabled=true);
- const origin=page,next={...settings,[field]:value};
- try{await bridge('saveSettings',next);settings=Core.normalizeSettings(next);if(field==='defaultAmount')restoreDefaultAmount();renderSettings();render();if(field==='source'){snapshot=null;offline=false;warning='';fetchedAt=null;needsRefresh=true;if(page===origin&&origin==='choices')show('menu','back');else{needsRefresh=false;await refresh();if(page==='detail'&&snapshot)renderDetail();}}else if(page===origin&&page==='decimalChoices'){show('decimalSettings','back');}else if(page===origin&&page==='choices')show('menu','back');}
+ const origin=page,submittedAt=editVersion,previous=settings[field];
+ try{
+  const saved=await bridge('saveSettings',NATIVE?{field,value}:{...settings,[field]:value});
+  const oldSource=settings.source;
+  settings=Core.normalizeSettings(saved);
+  const changedSource=field==='source'||settings.source!==oldSource;
+  if(changedSource){snapshot=null;offline=false;warning='';fetchedAt=null;needsRefresh=true;}
+  if(field==='defaultAmount'&&previous!==settings.defaultAmount&&submittedAt===editVersion)restoreDefaultAmount();
+  renderSettings();render();
+  if(page===origin&&page==='decimalChoices')show('decimalSettings','back');
+  else if(page===origin&&page==='choices')show('menu','back');
+  else if(changedSource){needsRefresh=false;await refresh();if(page==='detail'&&snapshot)renderDetail();}
+ }
  catch(e){toast(e.message);}
  finally{settingsSaving=false;buttons.forEach(b=>b.disabled=false);}
 }
@@ -519,7 +553,7 @@ $('fiatDecimals').onclick=openDecimalChoices;
 function openSettings(){if(!ready||!active)return;renderSettings();show('menu');}
 window.__exchangeOpenSettings=openSettings;
 $('settings').onclick=openSettings;
-$('resetCurrencies').onclick=()=>{if(!confirm('恢复默认币种列表？将恢复 USD、CNY、CAD、EUR、GBP、AUD，并以人民币为基准。'))return;config={codes:[...Core.DEFAULT_CODES],base:'CNY',amount:settings.defaultAmount};expr=numberText(config.amount);fresh=true;edited=false;persist();render();toast('已恢复默认币种列表');};
+$('resetCurrencies').onclick=()=>{if(!confirm('恢复默认币种列表？将恢复 USD、CNY、CAD、EUR、GBP、AUD，并以人民币为基准。'))return;editVersion++;config={codes:[...Core.DEFAULT_CODES],base:'CNY',amount:settings.defaultAmount};expr=numberText(config.amount);fresh=true;edited=false;persist();render();toast('已恢复默认币种列表');};
 
 // 只在设置页读取，主页启动和换算不依赖小组件。
 async function loadWidgetSettings(){

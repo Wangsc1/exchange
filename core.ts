@@ -175,11 +175,38 @@ export function normalizeConfig(value: unknown): Config {
   if(!c||!Array.isArray(c.codes)||c.codes.length!==6||new Set(c.codes).size!==6||c.codes.some(x=>!CURRENCY_MAP.has(x))||!c.codes.includes(c.base)||!Number.isFinite(c.amount)||Math.abs(c.amount)>1e15) return {codes:[...DEFAULT_CODES],base:'CNY',amount:100}
   return {codes:[...c.codes],base:c.base,amount:c.amount}
 }
+// 有界十进制输入以整数分数运算。BigInt 只用于本地中间值，不进入配置或 WebView 消息。
+type Fraction={n:bigint;d:bigint}
+function decimal(text:string):Fraction {
+  // 用户算式不允许指数；行情和极小的已结算金额可能被 JS 序列化为指数形式。
+  const [digits,exponent='0']=text.split('e')
+  const scale=(digits.split('.')[1]?.length||0)-Number(exponent)
+  const n=BigInt(digits.replace('.',''))
+  return scale<0?{n:n*10n**BigInt(-scale),d:1n}:{n,d:10n**BigInt(scale)}
+}
+function multiply(a:Fraction,b:Fraction):Fraction {return {n:a.n*b.n,d:a.d*b.d}}
+function divide(a:Fraction,b:Fraction):Fraction {
+  if(b.n===0n)throw new Error('不能除以零')
+  return b.n<0n?{n:-a.n*b.d,d:-a.d*b.n}:{n:a.n*b.d,d:a.d*b.n}
+}
+// 在最终边界按十进制有效位四舍五入，避免把接近零的真实金额一律抹去。
+function settle({n,d}:Fraction,precision:number):number {
+  if(n===0n)return 0
+  const abs=n<0n?-n:n
+  if(abs>1000000000000000n*d)throw new Error('金额超出范围')
+  let exp=abs.toString().length-d.toString().length
+  if(exp>=0?abs<d*10n**BigInt(exp):abs*10n**BigInt(-exp)<d)exp--
+  const shift=precision-1-exp // 金额上限为 10^15，移位可为负。
+  const top=abs*10n**BigInt(Math.max(0,shift)),bottom=d*10n**BigInt(Math.max(0,-shift))
+  const rounded=(top+bottom/2n)/bottom
+  const value=Number(`${rounded}e${-shift}`)
+  return n<0n&&value!==0?-value:value
+}
 export function convert(amount:number,base:string,target:string,s:Snapshot): number {
-  if(!s.rates[base]||!s.rates[target]) throw new Error('该币种当前没有汇率')
-  const result=amount/s.rates[base]*s.rates[target]
-  if(!Number.isFinite(result)||Math.abs(result)>1e15) throw new Error('金额超出范围')
-  return result
+  if(!s.rates[base]||!s.rates[target])throw new Error('该币种当前没有汇率')
+  if(!Number.isFinite(amount))throw new Error('金额超出范围')
+  const scaled=multiply(decimal(String(amount)),decimal(String(s.rates[target])))
+  return settle(divide(scaled,decimal(String(s.rates[base]))),17)
 }
 export function changeBase(c:Config,target:string,s:Snapshot):Config {
   if(!c.codes.includes(target)) throw new Error('请选择列表中的币种')
@@ -198,11 +225,29 @@ export function calculate(expression:string):number {
   const text=expression.replace(/×/g,'*').replace(/÷/g,'/').replace(/\s/g,'')
   if(!text||text.length>160||/[^0-9.+\-*/]/.test(text)) throw new Error('算式无效')
   let i=0
-  function number():number {let sign=1; if(text[i]==='+'||text[i]==='-') {if(text[i++]==='-')sign=-1}; const m=text.slice(i).match(/^(?:\d+(?:\.\d*)?|\.\d+)/); if(!m)throw new Error('算式未完成'); i+=m[0].length; return sign*Number(m[0])}
-  function term():number {let v=number();while(text[i]==='*'||text[i]==='/'){const op=text[i++],r=number(); if(op==='/'&&r===0)throw new Error('不能除以零');v=op==='*'?v*r:v/r}return v}
-  let result=term();while(text[i]==='+'||text[i]==='-'){const op=text[i++],r=term();result=op==='+'?result+r:result-r}
-  if(i!==text.length||!Number.isFinite(result)||Math.abs(result)>1e15) throw new Error('算式无效或金额超出范围')
-  return Number(result.toPrecision(15))
+  function number():Fraction {
+    const negative=text[i]==='-'
+    if(negative||text[i]==='+')i++
+    const m=text.slice(i).match(/^(?:\d+(?:\.\d*)?|\.\d+)/)
+    if(!m)throw new Error('算式未完成')
+    i+=m[0].length
+    return decimal((negative?'-':'')+m[0])
+  }
+  function term():Fraction {
+    let v=number()
+    while(text[i]==='*'||text[i]==='/'){
+      const op=text[i++],r=number()
+      v=op==='*'?multiply(v,r):divide(v,r)
+    }
+    return v
+  }
+  let result=term()
+  while(text[i]==='+'||text[i]==='-'){
+    const op=text[i++],r=term()
+    result={n:result.n*r.d+(op==='+'?r.n:-r.n)*result.d,d:result.d*r.d}
+  }
+  if(i!==text.length)throw new Error('算式无效')
+  return settle(result,15)
 }
 export function keyInput(text:string,key:string):string {
   if(key==='AC')return '0'
@@ -254,7 +299,7 @@ export async function cached<T>(store:CacheStore,key:string,load:()=>Promise<unk
   }
   catch(e) {try{return {value:validate(store.get(key)),offline:true,warning:`连接失败，使用缓存：${e instanceof Error?e.message:'未知错误'}`}}catch{throw new Error(`无法取得数据且没有可用缓存：${e instanceof Error?e.message:'未知错误'}`)}}
 }
-export const VERSION='1.5.54'
+export const VERSION='1.5.55'
 
 // ---- 24时/7天：日内行情（Yahoo Finance 非官方图表接口），以 USD 为中间腿交叉计算 ----
 export type Point={t:number;v:number}
@@ -289,9 +334,16 @@ export function crossIntraday(base:string,quote:string,a:Point[]|null,b:Point[]|
   if(cut.length<2) throw new Error('日内行情数据不足')
   return cut
 }
-export function validateIntraday(value:unknown,base:string,quote:string):Rate[] {
-  if(!Array.isArray(value)||value.length<2) throw new Error('日内缓存损坏')
-  return (value as Rate[]).map(r=>{if(!r||r.base!==base||r.quote!==quote||!Number.isFinite(Date.parse(r.date))||!Number.isFinite(r.rate)||r.rate<=0)throw new Error('日内缓存损坏');return {date:r.date,base,quote,rate:r.rate}})
+export function validateIntraday(value:unknown,base:string,quote:string,hours:number):Rate[] {
+  if(!Array.isArray(value)||value.length<2||(hours!==24&&hours!==168))throw new Error('日内缓存损坏')
+  let first=0,previous=-Infinity
+  return (value as Rate[]).map((r,index)=>{
+    const time=typeof r?.date==='string'?Date.parse(r.date):NaN
+    if(index===0)first=time
+    if(!Number.isFinite(time)||time<=previous||time-first>hours*3600000||r.base!==base||r.quote!==quote||!Number.isFinite(r.rate)||r.rate<=0)throw new Error('日内缓存损坏')
+    previous=time
+    return {date:r.date,base,quote,rate:r.rate}
+  })
 }
 
 export const SOURCES = [

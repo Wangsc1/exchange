@@ -33,8 +33,8 @@ async function request(action:string,value:unknown):Promise<unknown>{
   case 'settings':return Service.readSettings()
   case 'saveSettings':{
    const saved=await Service.saveSettings(value)
-   // 系统重载失败不影响已保存的换算设置。
-   try{await Host.Widget.reloadAll()}catch{console.warn('小组件未能立即重载')}
+   // 落盘即确认，不让系统组件重载的耗时或失败影响设置提交顺序。
+   void Promise.resolve().then(()=>Host.Widget.reloadAll()).catch(()=>console.warn('小组件未能立即重载'))
    return saved
   }
   case 'latest':return Service.latest(value as string|undefined)

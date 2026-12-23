@@ -25,7 +25,7 @@ test('休市日起点携带的区间外实值不冒充周期内记录',()=>{cons
 
 test('原生桥回传的配置字段顺序不同也能保存',()=>{const storage=fakeStorage();const svc=service(storage,async()=>({ok:true}));const saved=svc.saveConfig({amount:14.285714285714286,base:'USD',codes:['USD','CNY','CAD','EUR','GBP','AUD']});assert.equal(saved.base,'USD');assert.equal(storage.get('config.v1').amount,14.285714285714286);assert.throws(()=>svc.saveConfig({amount:1,base:'USD',codes:['USD']}),/配置格式不正确/);});
 
-test('日内行情解析、美元中间腿交叉及24小时截取',()=>{const H=3600000,mk=(n,f)=>({chart:{result:[{timestamp:Array.from({length:n},(_,i)=>1700000000+i*1800),indicators:{quote:[{close:Array.from({length:n},(_,i)=>i===2?null:f(i))}]}}]}});const a=C.parseYahoo(mk(100,i=>7+i/100)),b=C.parseYahoo(mk(100,i=>.8));assert.equal(a.length,99);assert.throws(()=>C.parseYahoo({}),/格式异常/);assert.throws(()=>C.parseYahoo(mk(2,()=>0)),/不足/);const cny=C.crossIntraday('CNY','USD',a,null,24);assert.ok(Math.abs(cny[0].rate-1/a.find(p=>p.t>=Date.parse(cny[0].date)||true).v)<1);assert.ok(Date.parse(cny.at(-1).date)-Date.parse(cny[0].date)<=24*H);const eurGbp=C.crossIntraday('EUR','GBP',b,a,24);assert.ok(Math.abs(eurGbp.at(-1).rate-a.at(-1).v/.8)<1e-9);assert.equal(C.validateIntraday(cny,'CNY','USD').length,cny.length);assert.throws(()=>C.validateIntraday(cny,'USD','CNY'),/损坏/);});
+test('日内行情解析、美元中间腿交叉及24小时截取',()=>{const H=3600000,mk=(n,f)=>({chart:{result:[{timestamp:Array.from({length:n},(_,i)=>1700000000+i*1800),indicators:{quote:[{close:Array.from({length:n},(_,i)=>i===2?null:f(i))}]}}]}});const a=C.parseYahoo(mk(100,i=>7+i/100)),b=C.parseYahoo(mk(100,i=>.8));assert.equal(a.length,99);assert.throws(()=>C.parseYahoo({}),/格式异常/);assert.throws(()=>C.parseYahoo(mk(2,()=>0)),/不足/);const cny=C.crossIntraday('CNY','USD',a,null,24);assert.ok(Math.abs(cny[0].rate-1/a.find(p=>p.t>=Date.parse(cny[0].date)||true).v)<1);assert.ok(Date.parse(cny.at(-1).date)-Date.parse(cny[0].date)<=24*H);const eurGbp=C.crossIntraday('EUR','GBP',b,a,24);assert.ok(Math.abs(eurGbp.at(-1).rate-a.at(-1).v/.8)<1e-9);assert.equal(C.validateIntraday(cny,'CNY','USD',24).length,cny.length);assert.throws(()=>C.validateIntraday(cny,'USD','CNY',24),/损坏/);});
 test('service日内行情走真实请求路径、缓存失败回退',async()=>{const body={chart:{result:[{timestamp:[1700000000,1700001800,1700003600],indicators:{quote:[{close:[7.1,7.2,7.0]}]}}]}};const urls=[];const storage=fakeStorage();let fail=false;const svc=service(storage,async u=>{urls.push(u);if(fail)return {ok:false,status:429};return {ok:true,json:async()=>body}});const r=await svc.intraday({base:'CNY',quote:'USD',hours:24});assert.ok(urls.every(u=>u.includes('USDCNY=X')&&u.includes('interval=15m')));assert.equal(r.value.length,3);assert.equal(r.offline,false);fail=true;const off=await svc.intraday({base:'CNY',quote:'USD',hours:24});assert.equal(off.offline,true);await assert.rejects(svc.intraday({base:'CNY',quote:'USD',hours:12}),/无效/);});
 
 test('搜索Set查找与原数组查找逐项等价，保留目录顺序且不修改可用列表',()=>{
@@ -41,7 +41,7 @@ test('history.keys存储损坏为非数组时自动自愈，不中断历史与�
  const svc=service(storage,async()=>({ok:true,json:async()=>rows}));
  const r=await svc.history({base:'USD',quote:'CNY',days:30,end:'2026-01-02'});
  assert.equal(r.offline,false);
- assert.deepEqual(plain(storage.get('history.keys')),['history.ecb.USD.CNY.30']);
+ assert.deepEqual(plain(storage.get('history.keys')),['history.ecb.USD.CNY.30.2026-01-02']);
  assert.throws(()=>C.parseSource('unknown-source',{}),/未知汇率源/);
 });
 
@@ -84,4 +84,68 @@ test('同日报价乱序保留请求期间已更新的缓存，后续新请求�
  const body=USD=>({date:s.date,eur:{...s.rates,USD}});
  const old=api(delay).latest(key);await api(body(1.3)).latest(key);release(body(1.1));
  assert.equal((await old).value.rates.USD,1.3);assert.equal((await api(body(1.4)).latest(key,true)).value.rates.USD,1.4);
+});
+
+test('审查：十进制消差、极小值、除法、混合运算和边界舍入',()=>{
+ for(const [expr,expected] of [['0.57-0.535',.035],['0.3-0.2-0.1',0],['0.1+0.2-0.3',0],['100000000000000-99999999999999.9',.1],['1÷3×3-1',0],['1÷-3+2÷3',.333333333333333],['1÷10000000000000÷1000',1e-16],['-0',0],['.2×-5÷-.5',2]])assert.equal(C.calculate(expr),expected,expr);
+ assert.equal(C.convert(.035,'CNY','USD',s),.005);
+ assert.equal(C.convert(1,'USD','JPY',{rates:{USD:1e-7,JPY:1e-9}}),.01);
+ assert.throws(()=>C.calculate('1000000000000000+0.01'),/超出范围/);
+ assert.throws(()=>C.calculate('1÷0.0'),/不能除以零/);
+});
+const pair={base:'USD',quote:'CNY'};
+const chartBody=(start,values)=>({chart:{result:[{timestamp:values.map((_,i)=>start+900*i),indicators:{quote:[{close:values}]}}]}});
+const okJSON=value=>({ok:true,json:async()=>value});
+test('审查：同币对日内请求合并，跨运行环境迟到结果不覆盖新末点',async()=>{
+ const store=fakeStorage(),args={...pair,hours:24};let release,calls=0;
+ const delay=new Promise(r=>release=r),old=service(store,async()=>{calls++;return delay});
+ const newer=service(store,async()=>okJSON(chartBody(1700000900,[6.71,6.73])));
+ const a=old.intraday(args),b=old.intraday(args);const fresh=await newer.intraday(args);
+ release(okJSON(chartBody(1700000000,[6.68,6.71])));
+ const responses=await Promise.all([a,b]);assert.equal(calls,1);
+ for(const r of responses)assert.deepEqual(plain(r.value),plain(fresh.value));
+ assert.deepEqual(plain(store.get('intraday.USD.CNY.24')),plain(fresh.value));
+ const offline=service(store,async()=>{throw Error('offline')});assert.equal((await offline.intraday(args)).value.at(-1).rate,6.73);
+ assert.equal((await newer.intraday(args)).offline,false);
+});
+test('审查：日历史按截止日隔离，超时组件和离线读取使用各自窗口',async()=>{
+ const store=fakeStorage(),a={...pair,days:30,end:'2026-12-22'},b={...a,end:'2026-12-01'};
+ const svc=service(store,async url=>okJSON([{...pair,date:url.endsWith(a.end)?a.end:b.end,rate:7}]));
+ await svc.history(a);await svc.history(b);
+ const offline=service(store,async()=>{throw Error('offline')});
+ for(const q of [a,b]){
+  assert.equal((await offline.history(q)).value[0].date,q.end);
+  store.set('rates.ecb.v2',{...s,date:q.end});
+  assert.equal(offline.cachedWidget({...pair,days:30,minutes:60},'ecb',true).records[0].date,q.end);
+ }
+ await assert.rejects(offline.history({...a,end:'2026-12-23'}),/没有可用缓存/);
+});
+test('审查：受损索引不删业务键，合法历史缓存仍限制为60份',async()=>{
+ const keep=['config.v1','settings.v1','widget.config.v1','rates.ecb.v2','history.ecb.USD.CNY.999','intraday.USD.USD.24','intraday.v2.JPY.CNY.24.bad'];
+ const keys=Array.from({length:60},(_,i)=>'history.ecb.USD.CNY.30.'+new Date(Date.UTC(2026,0,i+1)).toISOString().slice(0,10));
+ const store=fakeStorage({'history.keys':[...keep,42,...keys,keys.at(-1)]});for(const k of [...keep,...keys])store.set(k,'kept');
+ const end='2026-06-02';await service(store,async()=>okJSON([{...pair,date:end,rate:7}])).history({...pair,end,days:30});
+ for(const k of keep)assert.equal(store.get(k),'kept',k);
+ assert.equal(store.get('history.keys').length,60);assert.equal(store.get(keys[0]),null);assert.equal(store.get(keys[1]),'kept');
+});
+test('审查：拒绝倒序、重复、超期日内点；合法休市序列可在 App 与小组件离线使用',async()=>{
+ const point=h=>({...pair,date:new Date(Date.UTC(2020,0,1,h)).toISOString(),rate:7});
+ const store=fakeStorage({'rates.ecb.v2':s}),svc=service(store,async()=>{throw Error('offline')});
+ for(const hours of [24,168]){
+  const key='intraday.USD.CNY.'+hours,args={...pair,hours},widget={...pair,minutes:60,days:hours/24};
+  for(const times of [[2,1],[0,0],[0,hours+1]]){
+   store.set(key,times.map(point));await assert.rejects(svc.intraday(args),/没有可用缓存/);
+   assert.equal(svc.cachedWidget(widget,'ecb',true).records.length,0);
+  }
+  store.set(key,[point(0),point(hours)]);assert.equal((await svc.intraday(args)).value.length,2);assert.equal(svc.cachedWidget(widget,'ecb',true).records.length,2);
+ }
+});
+test('原有历史缓存仅在截止日可核对时离线复用，不删除旧记录',async()=>{
+ const key='history.ecb.USD.CNY.30',args={...pair,days:30,end:s.date};
+ const store=fakeStorage({[key]:[{...pair,date:s.date,rate:7}],'rates.ecb.v2':s});
+ const svc=service(store,async()=>{throw Error('offline')});
+ assert.ok((await svc.history(args)).offline);
+ assert.equal(svc.cachedWidget({...pair,minutes:60,days:30},'ecb',true).records.length,1);
+ await assert.rejects(svc.history({...args,end:'2026-01-03'}),/没有可用缓存/);
+ assert.equal(store.get(key)[0].date,s.date);
 });

@@ -3,11 +3,25 @@ import * as Core from './core'
 const API='https://api.frankfurter.dev/v2'
 const TEXT_SOURCES=new Set(['safe','fed','cbr'])
 const store:Core.CacheStore={get:key=>Storage.get(key),set:(key,value)=>Storage.set(key,value)}
+// 只允许淘汰正式历史键（含旧版）；索引中的配置键、未知键和重复项不得参与删除。
+function isHistoryKey(key:unknown):key is string {
+ if(typeof key!=='string')return false
+ const match=/^(history\.ecb|intraday(?:\.v2)?)\.([A-Z]+)\.([A-Z]+)\.(\d+)(?:\.(\d{4}-\d{2}-\d{2}))?$/.exec(key)
+ if(!match)return false
+ const [,kind,base,quote,period,end]=match
+ if(base===quote||!Core.CURRENCY_MAP.has(base)||!Core.CURRENCY_MAP.has(quote))return false
+ if(kind==='history.ecb')return (!end||Core.validDate(end))&&Core.PERIODS.some(p=>!p.intraday&&String(p.days)===period)
+ return !end&&(period==='24'||period==='168')&&(kind==='intraday'||(base!=='USD'&&quote!=='USD'))
+}
 function recordHistoryKey(key:string){
- const raw=Storage.get<unknown>('history.keys'),keys=Array.isArray(raw)?raw.filter((x):x is string=>typeof x==='string'):[]
- const next=[...keys.filter(x=>x!==key),key]
- while(next.length>60){const old=next.shift();if(old)Storage.remove(old)}
- Storage.set('history.keys',next)
+ const raw=Storage.get<unknown>('history.keys')
+ const keys=new Set<string>()
+ if(Array.isArray(raw))for(const item of raw)if(isHistoryKey(item)){keys.delete(item);keys.add(item)}
+ keys.delete(key);keys.add(key)
+ const ordered=[...keys]
+ if(Storage.set('history.keys',ordered.slice(-60))){
+  for(const old of ordered.slice(0,-60))Storage.remove(old)
+ }
 }
 async function json(url:string,headers?:Record<string,string>):Promise<unknown>{const r=await fetch(url,{timeout:20,headers});if(!r.ok)throw new Error(`请求失败 HTTP ${r.status}`);return await r.json()}
 async function sourceData(key:string,url:string):Promise<unknown>{
@@ -53,16 +67,28 @@ async function fetchLatest(key:string,force:boolean){
  pendingLatest.set(key,pending)
  try{return await pending}finally{pendingLatest.delete(key)}
 }
+function historyWindow(base:string,quote:string,days:number,end:string){
+ const {from,to}=Core.historyRange(end,days)
+ const legacy=`history.ecb.${base}.${quote}.${days}`,key=`${legacy}.${to}`
+ const validate=(x:unknown)=>Core.parseHistory(x,base,quote,from,to)
+ // 旧键未记查询截止日，只有末点正好落在所求截止日时才允许离线复用。
+ const windowStore:Core.CacheStore={
+  get:k=>{
+   const rows=store.get(k)
+   if(rows!=null)return rows
+   const old=store.get(legacy)
+   return Array.isArray(old)&&old[old.length-1]?.date===to?old:null
+  },set:store.set,
+ }
+ return {key,from,to,validate,windowStore}
+}
 export async function history(params:{base:string;quote:string;days:number;end:string}){
-  const {base,quote,days,end}=params
-  if(!Core.CURRENCY_MAP.has(base)||!Core.CURRENCY_MAP.has(quote)||base===quote)throw new Error('请选择两个不同币种')
-  const {from,to}=Core.historyRange(end,days)
-  const key=`history.ecb.${base}.${quote}.${days}`
-  const validate=(x:unknown)=>Core.parseHistory(x,base,quote,from,to)
-  // 每个货币对/周期仅保留一份，最多60份；不会自动删除用户配置或最新缓存。
-  const result=await Core.cached(store,key,()=>json(`${API}/rates?providers=ECB&base=${base}&quotes=${quote}&from=${from}&to=${to}`),validate)
-  recordHistoryKey(key)
-  return result
+ const {base,quote,days,end}=params
+ if(!Core.CURRENCY_MAP.has(base)||!Core.CURRENCY_MAP.has(quote)||base===quote)throw new Error('请选择两个不同币种')
+ const {key,from,to,validate,windowStore}=historyWindow(base,quote,days,end)
+ const result=await Core.cached(windowStore,key,()=>json(`${API}/rates?providers=ECB&base=${base}&quotes=${quote}&from=${from}&to=${to}`),validate)
+ if(store.get(key)!=null)recordHistoryKey(key)
+ return result
 }
 async function yahoo(code:string,range:string,interval:string):Promise<Core.Point[]|null>{
   if(code==='USD')return null
@@ -74,13 +100,26 @@ function intradayKey(base:string,quote:string,hours:number){
  const prefix=base==='USD'||quote==='USD'?'intraday':'intraday.v2'
  return `${prefix}.${base}.${quote}.${hours}`
 }
-export async function intraday(params:{base:string;quote:string;hours:number}){
-  const {base,quote,hours}=params
-  if(!Core.CURRENCY_MAP.has(base)||!Core.CURRENCY_MAP.has(quote)||base===quote||(hours!==24&&hours!==168))throw new Error('日内周期无效')
-  const key=intradayKey(base,quote,hours),range=hours===24?'2d':'7d',interval=hours===24?'15m':'30m'
-  const result=await Core.cached(store,key,async()=>{const [a,b]=await Promise.all([yahoo(base,range,interval),yahoo(quote,range,interval)]);return Core.crossIntraday(base,quote,a,b,hours)},x=>Core.validateIntraday(x,base,quote))
-  recordHistoryKey(key)
-  return result
+type IntradayParams={base:string;quote:string;hours:number}
+const pendingIntraday=new Map<string,ReturnType<typeof fetchIntraday>>()
+export async function intraday(params:IntradayParams){
+ const {base,quote,hours}=params
+ if(!Core.CURRENCY_MAP.has(base)||!Core.CURRENCY_MAP.has(quote)||base===quote||(hours!==24&&hours!==168))throw new Error('日内周期无效')
+ const key=intradayKey(base,quote,hours),pending=pendingIntraday.get(key)
+ if(pending)return pending
+ const request=fetchIntraday(key,params)
+ pendingIntraday.set(key,request)
+ try{return await request}finally{pendingIntraday.delete(key)}
+}
+async function fetchIntraday(key:string,{base,quote,hours}:IntradayParams){
+ const range=hours===24?'2d':'7d',interval=hours===24?'15m':'30m'
+ const result=await Core.cached(store,key,async()=>{
+  const [a,b]=await Promise.all([yahoo(base,range,interval),yahoo(quote,range,interval)])
+  return Core.crossIntraday(base,quote,a,b,hours)
+ },x=>Core.validateIntraday(x,base,quote,hours),(current,incoming)=>
+  Date.parse(current[current.length-1].date)>Date.parse(incoming[incoming.length-1].date))
+ if(store.get(key)!=null)recordHistoryKey(key)
+ return result
 }
 
 const widgetKey='widget.config.v1'
@@ -105,10 +144,10 @@ export function cachedWidget(config:Core.WidgetConfig,source:string,trend:boolea
  if(trend){
   const {base,quote,days}=config
   try{
-   if(days===1||days===7)data.records=Core.validateIntraday(store.get(intradayKey(base,quote,days*24)),base,quote)
+   if(days===1||days===7)data.records=Core.validateIntraday(store.get(intradayKey(base,quote,days*24)),base,quote,days*24)
    else {
-    const {from,to}=Core.historyRange(data.date,days)
-    data.records=Core.parseHistory(store.get(`history.ecb.${base}.${quote}.${days}`),base,quote,from,to)
+    const {key,validate,windowStore}=historyWindow(base,quote,days,data.date)
+    data.records=validate(windowStore.get(key))
    }
    data.staleTrend=true
   }catch{/* 无可用走势，不构造模拟点 */}
