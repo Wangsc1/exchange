@@ -267,3 +267,24 @@ test('侧滑面板贴对应外沿：左滑露出右侧详情，右滑露出左�
   }
  }finally{await a.close();}
 });
+
+test('搜索货币时键盘不触发紧凑布局；仅增加末尾滚动余量，换屏宽后按新尺寸排版',async()=>{
+ const a=await boot();try{
+  const w=a.window,d=a.document,panel=d.getElementById('selector');
+  const resize=(width,height,visible)=>{
+   Object.defineProperties(w,{innerWidth:{value:width,configurable:true},innerHeight:{value:height,configurable:true},visualViewport:{value:{scale:1,height:visible},configurable:true}});
+   w.dispatchEvent(new w.Event('resize'));
+  };
+  resize(402,758,758);d.querySelector('.swipe.left').click();await tick();
+  d.getElementById('search').focus();
+  for(const [height,visible,cover] of [[758,330,428],[330,330,428],[758,758,0]]){
+   resize(402,height,visible);
+   assert.equal(panel.style.getPropertyValue('--selector-height'),'758px');
+   assert.equal(panel.style.getPropertyValue('--keyboard-cover'),cover+'px');
+   assert.ok(!panel.classList.contains('compact'));
+  }
+  resize(758,402,402);
+  assert.equal(panel.style.getPropertyValue('--selector-height'),'402px');
+  assert.ok(panel.classList.contains('compact'));
+ }finally{await a.close();}
+});

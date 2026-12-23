@@ -310,23 +310,25 @@ function renderSelector() {
   renderLetterIndex(letters, targets);
 }
 $('search').oninput = renderSelector;
-// 同一屏宽下保留键盘弹出前的索引高度。列表仍可滚动到键盘上方。
-let indexWidth=0,indexHeight=0;
+// 同一屏宽按未弹键盘时的高度排版；键盘只增加列表末尾的滚动余量。
+let selectorWidth=0,selectorHeight=0;
 function fitSelector(){
  if(page!=='selector')return;
  const vv=window.visualViewport;
  if(vv&&Math.abs(vv.scale-1)>.01)return;
- const height=Math.floor(vv?.height||window.innerHeight);
- if(!height)return;
- $('selector').style.setProperty('--visible-height',height+'px');
- const body=$('selectorBody');
- if(!body.clientHeight)return;
- if(indexWidth!==body.clientWidth){indexWidth=body.clientWidth;indexHeight=0;}
- if(body.clientHeight>indexHeight){
-  indexHeight=body.clientHeight;
-  body.style.setProperty('--index-height',indexHeight+'px');
-  body.style.setProperty('--index-slot',Math.max(14,(window.innerHeight-230)/27)+'px');
+ const viewport=Math.floor(window.innerHeight),width=window.innerWidth;
+ if(!viewport||!width)return;
+ const panel=$('selector');
+ if(width!==selectorWidth||viewport>selectorHeight){
+  selectorWidth=width;selectorHeight=viewport;
+  panel.style.setProperty('--selector-height',viewport+'px');
+  panel.classList.toggle('compact',viewport<=685);
+  const body=$('selectorBody');
+  body.style.setProperty('--index-height',body.clientHeight+'px');
+  body.style.setProperty('--index-slot',Math.max(14,(viewport-230)/27)+'px');
  }
+ const visible=Math.min(viewport,Math.floor(vv?.height||viewport));
+ panel.style.setProperty('--keyboard-cover',(selectorHeight-visible)+'px');
 }
 window.visualViewport?.addEventListener('resize',fitSelector);
 window.addEventListener('resize',fitSelector);

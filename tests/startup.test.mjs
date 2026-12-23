@@ -20,12 +20,12 @@ async function runEntry(mode='success'){
   if(mode==='menu-load'){await tick();views[0].handler({id:17,action:'navigate',value:{page:'menu',state:{config:Core.normalizeConfig(null),settings:Core.normalizeSettings(null),expr:'2+',edited:true}}});}
   if(mode==='late-fail'){await tick();views[0].handler({id:15,action:'navigate',value:{page:'invalid',state:{config:Core.normalizeConfig(null),settings:Core.normalizeSettings(null),expr:'2+',edited:true}}});}
   if(mode==='native-navigate'){
-   const extendsToBottom=id=>assert.deepEqual(JSON.parse(JSON.stringify(nodes.get(id).ignoresSafeArea)),{regions:'container',edges:'bottom'});
+   const extendsToBottom=(id,regions='container')=>assert.deepEqual(JSON.parse(JSON.stringify(nodes.get(id).ignoresSafeArea)),{regions,edges:'bottom'});
    extendsToBottom('root');
    const settings=nodes.get('root').toolbar.primaryAction;assert.equal(settings.props.systemImage,'ellipsis');assert.ok(!views[0].evaluations.some(js=>js.includes('__exchangeOpenSettings')));settings.props.action();await tick();assert.equal(views[0].evaluations.at(-1),'window.__exchangeOpenSettings()');
    const state={config:Core.normalizeConfig(null),settings:Core.normalizeSettings(null),snapshot:null,expr:'2+',edited:true};
    await tick();views[0].handler({id:11,action:'navigate',value:{page:'detail',state}});await tick();assert.equal(views.length,2);assert.equal(nodes.get('root').toolbar.cancellationAction.props.systemImage,'xmark');assert.equal(nodes.get('root').toolbar.primaryAction.props.systemImage,'ellipsis');assert.equal(nodes.get('page1').toolbar,undefined);extendsToBottom('page1');
-   views[1].handler({id:12,action:'navigate',value:{page:'selector',state:{...state,selection:{kind:'quote',back:'detail'}}}});await tick();assert.equal(views.length,3);assert.equal(nodes.get('page2').toolbar,undefined);extendsToBottom('page2');
+   views[1].handler({id:12,action:'navigate',value:{page:'selector',state:{...state,selection:{kind:'quote',back:'detail'}}}});await tick();assert.equal(views.length,3);assert.equal(nodes.get('page2').toolbar,undefined);extendsToBottom('page2','all');
    nodes.get('root').navigationDestination.onChanged(true);await tick();assert.equal(nodes.get('root').toolbar.cancellationAction.props.systemImage,'xmark');assert.equal(views[0].disposed,false);
    const detail=[...nodes].find(([id])=>id==='page1')[1];detail.navigationDestination.onChanged(true);await tick();assert.equal(views[2].disposed,false);
    detail.navigationDestination.onChanged(false);await tick();assert.equal(views[2].disposed,true);assert.match(views[1].evaluations.at(-1),/__exchangeResume/);

@@ -116,8 +116,8 @@ async function run(){
    if(!record)return <Text>页面已关闭</Text>
    const title=record.title,childId=record.child
    return <VStack frame={{maxWidth:'infinity',maxHeight:'infinity'}} navigationTitle={title} navigationBarTitleDisplayMode="inline"
-    // 所有层级都铺到底边；手势区间距由网页的滚动内容承担，不忽略键盘。
-    ignoresSafeArea={{regions:'container',edges:'bottom'}}
+    // 选币页让键盘覆盖列表，末项由网页预留可滚动空间；其他页面保持系统避让。
+    ignoresSafeArea={{regions:record.page==='selector'?'all':'container',edges:'bottom'}}
     // 根页工具栏持续归属根页，由系统随导航转场切换；不随isPresented提前拆装。
     toolbar={id==='root'?{
      cancellationAction:<Button title="" systemImage="xmark" action={()=>dismiss?.()}/>,
