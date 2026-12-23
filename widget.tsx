@@ -6,12 +6,12 @@ import { SwapExchangePair, SetExchangePeriod } from './app_intents'
 type DC = { light: string; dark: string }
 const C = (light: string, dark: string): DC => ({ light, dark })
 
-// 三种尺寸共用色卡 G24 月光银 / G47 深岩灰。
+// 三种尺寸共用色卡 G24 月光银 / G53 墨炭黑。
 const gradient = (from:string,to:string) => ({
   gradient:[{color:from,location:0},{color:to,location:1}],
   startPoint:{x:0,y:0}, endPoint:{x:1,y:1},
 })
-const BG = {light:gradient('#F2F2F9','#B9C5D4'),dark:gradient('#576776','#172732')}
+const BG = {light:gradient('#F2F2F9','#B9C5D4'),dark:gradient('#313131','#0C0C0C')}
 const ink=C('#1C1C1E','#FFFFFF'),gray=C('#656569','#B0B0B3')
 const card=C('#F5F5F7','#303032'),track=C('#E9E9EB','#1C1C1E')
 const blue=C('#265BD5','#96BCFF'),chip=C('#F2F2F4',card.dark)
