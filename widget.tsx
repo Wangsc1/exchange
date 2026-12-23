@@ -68,17 +68,16 @@ function curve(data:WidgetData,width:number,height:number){
  const rows=data.records,first=Date.parse(rows[0].date),span=Date.parse(rows[rows.length-1].date)-first
  const {high,low}=statistics(rows)
  const points=rows.map(r=>[4+(Date.parse(r.date)-first)/(span||1)*(width-9),high===low?height/2:5+(high-r.rate)/(high-low)*(height-10)])
- const d=smoothPath(points),[x,y]=points[points.length-1]
- // 日夜图共用同一路径。只填充曲线以下区域，末端实点标出最后一次观测。
+ const d=smoothPath(points),[x]=points[points.length-1]
+ // 日夜图共用同一路径，末端不加标记，曲线下方以同色渐隐。
  const svg=(color:string)=>`<svg xmlns="http://www.w3.org/2000/svg" width="${width*3}" height="${height*3}" viewBox="0 0 ${width} ${height}">
   <defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
    <stop offset="0%" stop-color="${color}" stop-opacity=".2"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/>
   </linearGradient></defs>
   <path d="${d} L${x} ${height} H4 Z" fill="url(#area)"/>
   <path d="${d}" fill="none" stroke="${color}" stroke-width="${height>50?2.1:1.7}" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="${x}" cy="${y}" r="4.8" fill="${color}" fill-opacity=".2"/><circle cx="${x}" cy="${y}" r="2.6" fill="${color}"/>
  </svg>`
- return {light:svg('#ef2c73'),dark:svg('#ff6395')}
+ return {light:svg('#ef2c73'),dark:svg('#d1d1d6')}
 }
 const shortcuts=[{days:1,label:'24小时'},{days:7,label:'7天'},{days:30,label:'1月'}]
 function PeriodButtons({days,width,large}:{days:number;width:number;large:boolean}){

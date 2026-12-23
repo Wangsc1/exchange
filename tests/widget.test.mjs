@@ -87,10 +87,10 @@ async function render(family,rows,settings={},days=1,offline=false,displaySize={
  }
  assert.ok(Math.abs(+options.reloadPolicy.date-Date.now()-3600000)<1000);return JSON.stringify(view);
 }
-test('主屏三尺寸真实 JSX：圆滑玫红曲线、涨跌、详情统计、缺数据提示',async()=>{
+test('主屏三尺寸真实 JSX：日间玫红、夜间浅灰的无端点标记曲线、涨跌、详情统计、缺数据提示',async()=>{
  const small=await render('systemSmall',records);assert.match(small,/700\.00/);assert.doesNotMatch(small,/svg|period:/);
  for(const f of ['systemMedium','systemLarge']){
-  const text=await render(f,records);assert.match(text,/stroke-linejoin/);assert.ok(text.includes('#ef2c73')&&text.includes('#ff6395'));assert.match(text,/linearGradient/);assert.match(text,/<circle/);assert.match(text,/ Q\d/);assert.match(text,/\+1\.4286%/);assert.match(text,/USD\/CNY/);
+  const text=await render(f,records);assert.match(text,/stroke-linejoin/);assert.ok(text.includes('#ef2c73')&&text.includes('#d1d1d6'));assert.match(text,/linearGradient/);assert.doesNotMatch(text,/<circle/);assert.match(text,/ Q\d/);assert.match(text,/\+1\.4286%/);assert.match(text,/USD\/CNY/);
   assert.ok(!text.includes('5,000 USD'));assert.ok(text.includes('涨跌'));assert.doesNotMatch(text,/NaN|Infinity/);
   const empty=await render(f,[]);assert.match(empty,/暂无走势/);assert.doesNotMatch(empty,/svg|0\.00%/);
   assert.match(await render(f,null),/暂无可用汇率/);
@@ -157,6 +157,7 @@ test('小屏长周期为实际周期预留空间，两个主题使用同一时�
  assert.equal(right.children[1].children[0],'1年');
  const {frame,code}=right.children[2].props;
  assert.equal(frame.width,132);assert.ok(frame.height>=16&&frame.height<=22);
- assert.equal(code.light.replaceAll('#ef2c73','#ff6395'),code.dark);
- assert.equal((code.light.match(/<circle /g)||[]).length,2);
+ assert.equal(code.light.replaceAll('#ef2c73','#d1d1d6'),code.dark);
+ assert.doesNotMatch(code.light+code.dark,/<circle/);
+ assert.match(code.light,/stroke="#ef2c73"/);assert.match(code.dark,/stroke="#d1d1d6"/);
 });
