@@ -39,7 +39,13 @@ async function render(family,rows,settings={},days=1,offline=false,displaySize={
  }};
  loadTS('widget.tsx',{scripting:host,'./app_intents':{SwapExchangePair:s=>s,SetExchangePeriod:s=>'period:'+s},'./core':Core,'./service':svc},{React});
  const {view,options}=await output;assert.equal(options.reloadPolicy.policy,'after');
- assert.deepEqual(plain(view.props.widgetBackground),{light:'#FFFFFF',dark:'#242424'});
+ const bg=plain(view.props.widgetBackground);
+ for(const [mode,from,to] of [['light','#F2F2F9','#B9C5D4'],['dark','#576776','#172732']]){
+  assert.deepEqual(bg[mode],{
+   gradient:[{color:from,location:0},{color:to,location:1}],
+   startPoint:{x:0,y:0},endPoint:{x:1,y:1}
+  });
+ }
  assert.equal(view.props.padding,undefined);
  assert.equal(view.props.frame.maxWidth,'infinity');assert.equal(view.props.frame.maxHeight,'infinity');
  const content=view.children[0];
