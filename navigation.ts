@@ -9,7 +9,7 @@ export type NavigationAdapter={
  request:(action:string,value:unknown)=>Promise<unknown>
 }
 const PAGES=new Set(['home','detail','selector','menu','choices','decimalSettings','decimalChoices'])
-const PAGE_TITLES:Record<string,string>={home:'汇率',detail:'汇率详情',menu:'换算设置',decimalSettings:'小数点设置',decimalChoices:'法定货币'}
+const PAGE_TITLES:Record<string,string>={home:'汇率换算',detail:'汇率详情',menu:'换算设置',decimalSettings:'小数点设置',decimalChoices:'法定货币'}
 export class NavigationSession {
  readonly pages=new Map<string,PageRecord>()
  activeId='root';state:PageState|null=null;private sequence=0;private closed=false;private navigating=new Set<string>()

@@ -29,20 +29,20 @@ test('六周期调用真实业务路径，报价和走势分别回退，缺报�
  assert.equal((await slow.widgetData(config,'ecb',true,false,5)).records.length,3);
  assert.equal(slow.cachedWidget({...config,base:'JPY'},'ecb',true).records.length,0);
 });
-async function render(family,rows,settings={},days=1,offline=false){
+async function render(family,rows,settings={},days=1,offline=false,displaySize={width:330,height:164}){
  const host=Object.fromEntries(['Button','HStack','VStack','Text','SVG','Spacer','Image','RoundedRectangle'].map(x=>[x,x]));
  let done;const output=new Promise(r=>done=r);
- host.Widget={family,displaySize:{width:330},present:(view,options)=>done({view,options})};
+ host.Widget={family,displaySize,present:(view,options)=>done({view,options})};
  const React={createElement(type,props,...children){return typeof type==='function'?type({...props,children}):{type,props,children}}};
  const svc={readSettings:()=>({...Core.normalizeSettings(null),...settings}),readWidget:()=>({...config,days}),widgetData:async(w,source,trend)=>{
   if(!rows)throw Error('offline');return {snapshot:fixture,config:w,source,offline,rate:7,date:fixture.date,records:trend?rows:[]};
  }};
  loadTS('widget.tsx',{scripting:host,'./app_intents':{SwapExchangePair:s=>s,SetExchangePeriod:s=>'period:'+s},'./core':Core,'./service':svc},{React});
  const {view,options}=await output;assert.equal(options.reloadPolicy.policy,'after');
- for(const [mode,colors] of Object.entries({light:['#FAFDFE','#F2F8FC','#DAEDF9','#ADD9F3'],dark:['#25282F','#232731','#28303F','#335A76']})){
+ for(const [mode,colors] of Object.entries({light:['#FBFCFF','#D2E4FF'],dark:['#17233F','#1B3665']})){
   const bg=plain(view.props.widgetBackground[mode]);
-  assert.deepEqual(bg.gradient.map(x=>x.color),colors);assert.deepEqual(bg.gradient.map(x=>x.location),[0,.45,.75,1]);
-  assert.deepEqual(bg.startPoint,{x:.3,y:0});assert.deepEqual(bg.endPoint,{x:.7,y:1});
+  assert.deepEqual(bg.gradient.map(x=>x.color),colors);assert.deepEqual(bg.gradient.map(x=>x.location),[.14,1]);
+  assert.deepEqual(bg.startPoint,{x:0,y:.2});assert.deepEqual(bg.endPoint,{x:1,y:.8});
  }
  assert.equal(view.props.padding,undefined);
  assert.equal(view.props.frame.maxWidth,'infinity');assert.equal(view.props.frame.maxHeight,'infinity');
@@ -57,7 +57,7 @@ async function render(family,rows,settings={},days=1,offline=false){
   assert.equal(parts[2].type,'HStack');assert.deepEqual(plain(result.props),plain(principal.props));
   assert.equal(lower.props.background.type,'RoundedRectangle');assert.deepEqual(plain(lower.props),plain(upper.props));
   assert.equal(lower.children[0].children[0],'CNY');assert.match(result.children[0],/^[0-9,.]+$/);
-  assert.deepEqual(plain(principal.props.foregroundStyle),{light:'#1C1C1E',dark:'#FFFFFF'});assert.equal(principal.props.fontWeight,'semibold');assert.equal(principal.props.font,20);
+  assert.deepEqual(plain(principal.props.foregroundStyle),{light:'#152340',dark:'#F3F6FF'});assert.equal(principal.props.fontWeight,'bold');assert.equal(principal.props.font,20);
   assert.equal(parts[1].props.frame.width,upper.props.frame.width);
   assert.equal(parts[1].children[0].type,'Button');assert.equal(parts[1].children[0].props.intent,'USD/CNY');
  }
@@ -66,8 +66,8 @@ async function render(family,rows,settings={},days=1,offline=false){
   if(family==='systemLarge')assert.doesNotMatch(JSON.stringify(face),/汇率详情/);
   if(family==='systemMedium'){
    assert.equal(face.type,'HStack');assert.doesNotMatch(JSON.stringify(left),/最高|最低|平均|涨跌/);
-   const right=face.children[1];assert.equal(right.type,'VStack');
-   assert.equal(face.children[0].props.alignment,'leading');assert.ok(right.props.spacing>5);
+   assert.equal(face.children[1].type,'RoundedRectangle');const right=face.children[2];assert.equal(right.type,'VStack');
+   assert.equal(face.children[0].props.alignment,'leading');assert.equal(right.props.spacing,displaySize.height<158||days>30?4:7);
    assert.doesNotMatch(JSON.stringify(right),/欧洲央行/);
    if(settings.showSource!==false)assert.match(JSON.stringify(face.children[0].children.at(-1)),/欧洲央行/);
    if(rows.length>1)assert.equal(right.children[2].type,'SVG');
@@ -81,7 +81,10 @@ async function render(family,rows,settings={},days=1,offline=false){
    const row=left.children[index];assert.equal(row.type,'HStack');
    assert.equal(row.children[0].children[0].children[0],code);
    assert.equal(row.children[0].props.frame.width,left.children[1].props.frame.width);
-   assert.deepEqual(plain(row.children[1].props.foregroundStyle),{light:'#1C1C1E',dark:'#FFFFFF'});assert.equal(row.children[1].type,'Text');assert.match(row.children[1].children[0],/^[0-9,.]+$/);
+   const large=family==='systemLarge';
+   assert.equal(row.children[large?1:2].type,'Spacer');
+   const amount=row.children[large?2:1];
+   assert.deepEqual(plain(amount.props.foregroundStyle),{light:'#152340',dark:'#F3F6FF'});assert.equal(amount.type,'Text');assert.match(amount.children[0],/^[0-9,.]+$/);
   }
   assert.doesNotMatch(JSON.stringify(left),/美元|人民币|¥|\$/);
  }
@@ -90,7 +93,7 @@ async function render(family,rows,settings={},days=1,offline=false){
 test('主屏三尺寸真实 JSX：圆滑玫红曲线、涨跌、详情统计、缺数据提示',async()=>{
  const small=await render('systemSmall',records);assert.match(small,/700\.00/);assert.doesNotMatch(small,/svg|period:/);
  for(const f of ['systemMedium','systemLarge']){
-  const text=await render(f,records);assert.match(text,/stroke-linejoin/);assert.ok(text.includes('#ef2c73'));assert.match(text,/ Q\d/);assert.match(text,/\+1\.4286%/);assert.match(text,/USD\/CNY/);
+  const text=await render(f,records);assert.match(text,/stroke-linejoin/);assert.ok(text.includes('#ef2c73')&&text.includes('#ff6395'));assert.match(text,/linearGradient/);assert.match(text,/<circle/);assert.match(text,/ Q\d/);assert.match(text,/\+1\.4286%/);assert.match(text,/USD\/CNY/);
   assert.ok(!text.includes('5,000 USD'));assert.ok(text.includes('涨跌'));assert.doesNotMatch(text,/NaN|Infinity/);
   const empty=await render(f,[]);assert.match(empty,/暂无走势/);assert.doesNotMatch(empty,/svg|0\.00%/);
   assert.match(await render(f,null),/暂无可用汇率/);
@@ -149,4 +152,14 @@ test('小组件超时只使用经过新时差规则计算的双币交叉缓存',
  assert.equal(svc.cachedWidget(w,'ecb',true).records.length,0);
  const fresh=await svc.intraday({base:w.base,quote:w.quote,hours:24});
  const cached=svc.cachedWidget(w,'ecb',true);assert.ok(cached.staleTrend);assert.equal(cached.records.length,3);assert.deepEqual(plain(cached.records),plain(fresh.value));
+});
+
+test('小屏长周期为实际周期预留空间，两个主题使用同一时间轴的曲线',async()=>{
+ const view=JSON.parse(await render('systemMedium',records,{},365,false,{width:292,height:141}));
+ const right=view.children[0].children[0].children[2];
+ assert.equal(right.children[1].children[0],'1年');
+ const {frame,code}=right.children[2].props;
+ assert.equal(frame.width,132);assert.ok(frame.height>=16&&frame.height<=22);
+ assert.equal(code.light.replaceAll('#ef2c73','#ff6395'),code.dark);
+ assert.equal((code.light.match(/<circle /g)||[]).length,2);
 });

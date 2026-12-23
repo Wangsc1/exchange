@@ -227,6 +227,12 @@ export function parseHistory(data:unknown,base:string,quote:string,from:string,t
   if(!records.length)throw new Error('这个周期没有历史数据')
   return records
 }
+export function unitRate(n:number){
+ const digits=Math.max(4,4-Math.floor(Math.log10(n)))
+ if(digits>12||n>=1e10)return n.toExponential(4)
+ return new Intl.NumberFormat('en-US',{maximumFractionDigits:digits}).format(n)
+}
+
 export function statistics(records:Rate[]) {
   if(!records.length)throw new Error('没有历史数据')
   let high=-Infinity,low=Infinity,sum=0
@@ -248,7 +254,7 @@ export async function cached<T>(store:CacheStore,key:string,load:()=>Promise<unk
   }
   catch(e) {try{return {value:validate(store.get(key)),offline:true,warning:`连接失败，使用缓存：${e instanceof Error?e.message:'未知错误'}`}}catch{throw new Error(`无法取得数据且没有可用缓存：${e instanceof Error?e.message:'未知错误'}`)}}
 }
-export const VERSION='1.5.42'
+export const VERSION='1.5.43'
 
 // ---- 24时/7天：日内行情（Yahoo Finance 非官方图表接口），以 USD 为中间腿交叉计算 ----
 export type Point={t:number;v:number}

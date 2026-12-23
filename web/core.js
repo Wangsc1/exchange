@@ -16,6 +16,7 @@ exports.calculate = calculate;
 exports.keyInput = keyInput;
 exports.historyRange = historyRange;
 exports.parseHistory = parseHistory;
+exports.unitRate = unitRate;
 exports.statistics = statistics;
 exports.cached = cached;
 exports.parseYahoo = parseYahoo;
@@ -307,6 +308,12 @@ function parseHistory(data, base, quote, from, to) {
         throw new Error('这个周期没有历史数据');
     return records;
 }
+function unitRate(n) {
+    const digits = Math.max(4, 4 - Math.floor(Math.log10(n)));
+    if (digits > 12 || n >= 1e10)
+        return n.toExponential(4);
+    return new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }).format(n);
+}
 function statistics(records) {
     if (!records.length)
         throw new Error('没有历史数据');
@@ -346,7 +353,7 @@ async function cached(store, key, load, validate, preferExisting) {
         }
     }
 }
-exports.VERSION = '1.5.42';
+exports.VERSION = '1.5.43';
 function parseYahoo(data) {
     const r = data?.chart?.result?.[0];
     const ts = r?.timestamp, close = r?.indicators?.quote?.[0]?.close;
