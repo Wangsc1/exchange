@@ -188,9 +188,9 @@ test('反向货币对正确绑定互换按钮和金额，横盘走势仍全宽�
   if(family!=='systemSmall')assert.match(text,/\+0\.0000%/);
  }
 });
-test('涨跌数值上涨为绿、下跌为红、持平为灰，深浅色均生效',async()=>{
+test('涨跌数值上涨为红、下跌为绿、持平为灰，深浅色均生效',async()=>{
  for(const family of ['systemMedium','systemLarge']){
-  for(const [rate,light,dark] of [[7.2,'#138348','#47D987'],[6.9,'#CE345E','#FF81A2'],[7,'#656569','#B0B0B3']]){
+  for(const [rate,light,dark] of [[7.2,'#CE345E','#FF81A2'],[6.9,'#138348','#47D987'],[7,'#656569','#B0B0B3']]){
    const view=JSON.parse(await render(family,[records[0],{...records[1],rate}]));
    const delta=nodes(view,'Text').find(t=>String(t.children[0]).endsWith('%'));
    assert.deepEqual(delta.props.foregroundStyle,{light,dark});

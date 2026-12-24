@@ -14,14 +14,14 @@ const gradient = (from:string,to:string) => ({
 const BG = {light:'#FFFFFF',dark:gradient('#313131','#0C0C0C')}
 const ink=C('#1C1C1E','#FFFFFF'),gray=C('#656569','#B0B0B3')
 const card=C('#F5F5F7','#303032'),track=C('#E9E9EB','#1C1C1E')
-const gain=C('#138348','#47D987')
+const gain=C('#CE345E','#FF81A2'),loss=C('#138348','#47D987')
 const chip=C('#F2F2F4','#3A3A3C'),pairInk=C('#000000','#D1D1D6')
 const rose='#ef2c73'
 const highlight=C('#C51D5B','#FF81A2'),line=C('#DEDEE0','#38383A')
 const full={maxWidth:'infinity',maxHeight:'infinity'} as const
 type WidgetData=Quote & {settings:Settings; principal:string; result:string; money:(n:number)=>string}
 function percent(n:number){return `${n>=0?'+':''}${n.toFixed(4)}%`}
-function tint(n:number){return n===0?gray:n>0?gain:C('#CE345E','#FF81A2')}
+function tint(n:number){return n===0?gray:n>0?gain:loss}
 const shortcuts=[{days:1,label:'24小时'},{days:7,label:'7天'},{days:30,label:'1月'}]
 
 function Caption({data,small=false}:{data:WidgetData;small?:boolean}){
