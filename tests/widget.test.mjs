@@ -45,12 +45,11 @@ async function render(family,rows,settings={},days=1,offline=false,displaySize={
  loadTS('widget.tsx',{scripting:host,'./app_intents':{SwapExchangePair:s=>s,SetExchangePeriod:s=>'period:'+s},'./core':Core,'./service':svc},{React});
  const {view,options}=await output;assert.equal(options.reloadPolicy.policy,'after');
  const bg=plain(view.props.widgetBackground);
- for(const [mode,from,to] of [['light','#F2F2F9','#B9C5D4'],['dark','#313131','#0C0C0C']]){
-  assert.deepEqual(bg[mode],{
-   gradient:[{color:from,location:0},{color:to,location:1}],
-   startPoint:{x:0,y:0},endPoint:{x:1,y:1}
-  });
- }
+ assert.equal(bg.light,'#FFFFFF');
+ assert.deepEqual(bg.dark,{
+  gradient:[{color:'#313131',location:0},{color:'#0C0C0C',location:1}],
+  startPoint:{x:0,y:0},endPoint:{x:1,y:1}
+ });
  assert.equal(view.props.padding,undefined);
  assert.equal(view.props.frame.maxWidth,'infinity');assert.equal(view.props.frame.maxHeight,'infinity');
  const content=view.children[0];
