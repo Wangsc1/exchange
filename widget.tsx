@@ -14,8 +14,8 @@ const gradient = (from:string,to:string) => ({
 const BG = {light:'#FFFFFF',dark:gradient('#313131','#0C0C0C')}
 const ink=C('#1C1C1E','#FFFFFF'),gray=C('#656569','#B0B0B3')
 const card=C('#F5F5F7','#303032'),track=C('#E9E9EB','#1C1C1E')
-const blue=C('#265BD5','#96BCFF'),chip=C('#F2F2F4',card.dark)
-const pairInk=C('#000000',blue.dark)
+const blue=C('#265BD5','#96BCFF')
+const chip='#F2F2F4',swapFill='#F5F5F7',pairInk='#000000'
 const highlight=C('#C51D5B','#FF81A2'),line=C('#DEDEE0','#38383A')
 const full={maxWidth:'infinity',maxHeight:'infinity'} as const
 type WidgetData=Quote & {settings:Settings; principal:string; result:string; money:(n:number)=>string}
@@ -38,7 +38,7 @@ function Caption({data}:{data:WidgetData}){
 function Swap({data}:{data:WidgetData}){
  const {base,quote}=data.config
  return <Button buttonStyle="plain" intent={SwapExchangePair(`${base}/${quote}`)}>
-  <HStack frame={{width:28,height:28}} background={<RoundedRectangle cornerRadius={14} fill={card}/>}>
+  <HStack frame={{width:28,height:28}} background={<RoundedRectangle cornerRadius={14} fill={swapFill}/>}>
    <Image systemName="arrow.up.arrow.down" foregroundStyle={pairInk} font={14}/>
   </HStack>
  </Button>

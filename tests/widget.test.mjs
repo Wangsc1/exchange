@@ -31,11 +31,10 @@ test('六周期调用真实业务路径，报价和走势分别回退，缺报�
 });
 function checkChipColor(chip,swap){
  const button=swap.children[0].children[0],fill=button.props.background.props.fill;
- const pairInk={light:'#000000',dark:'#96BCFF'};
- assert.deepEqual(plain(chip.children[0].props.foregroundStyle),pairInk);
- assert.deepEqual(plain(button.children[0].props.foregroundStyle),pairInk);
- assert.deepEqual(plain(fill),{light:'#F5F5F7',dark:'#303032'});
- assert.deepEqual(plain(chip.props.background.props.fill),{light:'#F2F2F4',dark:fill.dark});
+ assert.equal(chip.children[0].props.foregroundStyle,'#000000');
+ assert.equal(button.children[0].props.foregroundStyle,'#000000');
+ assert.equal(fill,'#F5F5F7');
+ assert.equal(chip.props.background.props.fill,'#F2F2F4');
 }
 async function render(family,rows,settings={},days=1,offline=false,displaySize={width:330,height:164}){
  const host=Object.fromEntries(['Button','HStack','VStack','Text','SVG','Spacer','Image','RoundedRectangle'].map(x=>[x,x]));
