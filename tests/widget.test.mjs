@@ -72,9 +72,18 @@ async function render(family,rows,settings={},days=1,offline=false,displaySize=s
   const amounts=nodes(money,'Text').slice(0,2);assert.equal(amounts.length,2);
   for(const item of amounts){
    assert.deepEqual(plain(item.props.foregroundStyle),{light:'#1C1C1E',dark:'#FFFFFF'});
+   assert.equal(item.props.font,small?(displaySize.width<155?16:18):large?24:21);
    assert.equal(item.props.fontWeight,'bold');assert.match(item.children[0],/^[0-9,.]+$/);
   }
-  assert.equal(nodes(money,'Image')[0].props.systemName,'arrow.right');
+  assert.equal(capsule.children[1].props.font,large?11:10);
+  assert.deepEqual(plain(nodes(money,'Image')[0].props),plain(capsule.children[1].props));
+  assert.equal(capsule.props.frame.height,large?28:24);
+  if(!small){
+   const periods=header.children.at(-1);
+   assert.equal(periods.props.frame.height,capsule.props.frame.height);
+   assert.equal(periods.props.padding,undefined);
+   for(const b of nodes(periods,'Button'))assert.equal(b.children[0].props.frame.height+4,capsule.props.frame.height);
+  }
   assert.doesNotMatch(JSON.stringify(face),/1 (USD|CNY) =|汇率详情|美元|人民币|¥|\$/);
   const chart=small?plot:plot.children[0];
   assert.equal(chart.props.frame.width,displaySize.width);assert.ok(chart.props.frame.height>=18);
@@ -177,6 +186,15 @@ test('反向货币对正确绑定互换按钮和金额，横盘走势仍全宽�
   const text=await render(family,flat,{source:'fawaz-pages',decimals:4},7,false,sizes[family],false,true);
   assert.match(text,/14\.2857/);assert.match(text,/开源汇率 · Cloudflare/);
   if(family!=='systemSmall')assert.match(text,/\+0\.0000%/);
+ }
+});
+test('涨跌数值上涨为绿、下跌为红、持平为灰，深浅色均生效',async()=>{
+ for(const family of ['systemMedium','systemLarge']){
+  for(const [rate,light,dark] of [[7.2,'#138348','#47D987'],[6.9,'#CE345E','#FF81A2'],[7,'#656569','#B0B0B3']]){
+   const view=JSON.parse(await render(family,[records[0],{...records[1],rate}]));
+   const delta=nodes(view,'Text').find(t=>String(t.children[0]).endsWith('%'));
+   assert.deepEqual(delta.props.foregroundStyle,{light,dark});
+  }
  }
 });
 test('小号六个周期均按设置请求走势，隐藏来源后空间留给曲线',async()=>{

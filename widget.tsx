@@ -14,14 +14,14 @@ const gradient = (from:string,to:string) => ({
 const BG = {light:'#FFFFFF',dark:gradient('#313131','#0C0C0C')}
 const ink=C('#1C1C1E','#FFFFFF'),gray=C('#656569','#B0B0B3')
 const card=C('#F5F5F7','#303032'),track=C('#E9E9EB','#1C1C1E')
-const blue=C('#265BD5','#96BCFF')
+const gain=C('#138348','#47D987')
 const chip=C('#F2F2F4','#3A3A3C'),pairInk=C('#000000','#D1D1D6')
 const rose='#ef2c73'
 const highlight=C('#C51D5B','#FF81A2'),line=C('#DEDEE0','#38383A')
 const full={maxWidth:'infinity',maxHeight:'infinity'} as const
 type WidgetData=Quote & {settings:Settings; principal:string; result:string; money:(n:number)=>string}
 function percent(n:number){return `${n>=0?'+':''}${n.toFixed(4)}%`}
-function tint(n:number){return n===0?gray:n>0?blue:C('#CE345E','#FF81A2')}
+function tint(n:number){return n===0?gray:n>0?gain:C('#CE345E','#FF81A2')}
 const shortcuts=[{days:1,label:'24小时'},{days:7,label:'7天'},{days:30,label:'1月'}]
 
 function Caption({data,small=false}:{data:WidgetData;small?:boolean}){
@@ -35,23 +35,28 @@ function Caption({data,small=false}:{data:WidgetData;small?:boolean}){
  </HStack>
 }
 
+// 左右胶囊直接指定相同外高，周期选中项上下各留 2 点。
+const capsuleHeight=(large:boolean)=>large?28:24
+function PairArrow(){
+ return <Image systemName="arrow.left.arrow.right" foregroundStyle={pairInk} font={Widget.family==='systemLarge'?11:10}/>
+}
 // 整个货币对都是互换按钮，保持与原有时间线相同的意图参数。
 function Pair({data,large=false}:{data:WidgetData;large?:boolean}){
  const {base,quote}=data.config
  const code=(value:string)=><Text font={large?12.5:11.5} fontWeight="bold" foregroundStyle={pairInk} lineLimit={1} minScaleFactor={0.75}>{value}</Text>
  return <Button buttonStyle="plain" intent={SwapExchangePair(`${base}/${quote}`)}>
-  <HStack spacing={large?8:6} frame={{width:large?110:100,height:large?28:24}} background={<RoundedRectangle cornerRadius={14} fill={chip}/>}>
-   {code(base)}<Image systemName="arrow.left.arrow.right" foregroundStyle={pairInk} font={large?14:13}/>{code(quote)}
+  <HStack spacing={large?8:6} frame={{width:large?110:100,height:capsuleHeight(large)}} background={<RoundedRectangle cornerRadius={14} fill={chip}/>}>
+   {code(base)}<PairArrow/>{code(quote)}
   </HStack>
  </Button>
 }
 function PeriodButtons({days,width,large}:{days:number;width:number;large:boolean}){
- const segment=(width-6)/3.35
- return <HStack spacing={1} padding={2} background={<RoundedRectangle cornerRadius={14} fill={track}/>}>
+ const segment=(width-6)/3.35,height=capsuleHeight(large)
+ return <HStack spacing={1} frame={{width,height}} background={<RoundedRectangle cornerRadius={14} fill={track}/>}>
   {shortcuts.map(item=>{
    const selected=days===item.days
    return <Button key={String(item.days)} buttonStyle="plain" intent={SetExchangePeriod(String(item.days))}>
-    <HStack frame={{width:item.days===1?segment*1.35:segment,height:large?24:20}} background={<RoundedRectangle cornerRadius={12} fill={selected?card:track}/>}>
+    <HStack frame={{width:item.days===1?segment*1.35:segment,height:height-4}} background={<RoundedRectangle cornerRadius={12} fill={selected?card:track}/>}>
      <Text font={large?11:10} fontWeight={selected?"bold":"semibold"} foregroundStyle={selected?highlight:gray} lineLimit={1} minScaleFactor={0.75}>{item.label}</Text>
     </HStack>
    </Button>
@@ -61,7 +66,7 @@ function PeriodButtons({days,width,large}:{days:number;width:number;large:boolea
 function Amounts({data,font}:{data:WidgetData;font:number}){
  const amount=(text:string)=><Text font={font} fontWeight="bold" monospacedDigit foregroundStyle={ink} lineLimit={1} minScaleFactor={0.35}>{text}</Text>
  return <HStack spacing={font<20?4:6}>
-  {amount(data.principal)}<Image systemName="arrow.right" foregroundStyle={gray} font={font*.68}/>{amount(data.result)}
+  {amount(data.principal)}<PairArrow/>{amount(data.result)}
  </HStack>
 }
 
@@ -125,7 +130,7 @@ function Face({data}:{data:WidgetData}){
  // 只给文字行留边，图表直接从组件左边缘画到右边缘。
  if(small){
   const gap=height<155?5:7,footer=caption||data.staleTrend
-  const inset=12,head=24,moneyHeight=24
+  const inset=12,head=capsuleHeight(false),moneyHeight=24
   const plotHeight=height-2*inset-head-moneyHeight-2*gap-(footer?14+gap:0)
   return <VStack spacing={gap} frame={full}>
    <Pair data={data}/>
@@ -136,7 +141,7 @@ function Face({data}:{data:WidgetData}){
  }
  const inner=width-(large?36:30),gap=large?14:height<155?4:5
  const showAxis=large&&data.records.length>1
- const head=large?28:24,moneyHeight=large?31:26,metrics=large?36:29
+ const head=capsuleHeight(large),moneyHeight=large?31:26,metrics=large?36:29
  const plotHeight=height-(large?34:22)-head-moneyHeight-metrics-3*gap-(showAxis?19:0)
  const label=PERIODS.find(p=>p.days===days)!.label
  const note=data.staleTrend?`缓存 · ${label}`:shortcuts.some(item=>item.days===days)?'':label
@@ -149,7 +154,7 @@ function Face({data}:{data:WidgetData}){
    <PeriodButtons days={days} width={buttons} large={large}/>
   </HStack>
   <HStack spacing={0} frame={{width:inner,height:moneyHeight,alignment:'leading'}}>
-   <HStack spacing={0} frame={{width:caption?inner*.63:inner,alignment:'leading'}}><Amounts data={data} font={large?25:22}/></HStack>
+   <HStack spacing={0} frame={{width:caption?inner*.63:inner,alignment:'leading'}}><Amounts data={data} font={large?24:21}/></HStack>
    {caption?<Spacer minLength={5}/>:null}{caption?<Caption data={data}/>:null}
   </HStack>
   <VStack spacing={6}>
