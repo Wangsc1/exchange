@@ -30,8 +30,11 @@ test('六周期调用真实业务路径，报价和走势分别回退，缺报�
  assert.equal(slow.cachedWidget({...config,base:'JPY'},'ecb',true).records.length,0);
 });
 function checkChipColor(chip,swap){
- const fill=swap.children[0].children[0].props.background.props.fill;
- assert.equal(fill.dark,'#303032');
+ const button=swap.children[0].children[0],fill=button.props.background.props.fill;
+ const pairInk={light:'#000000',dark:'#96BCFF'};
+ assert.deepEqual(plain(chip.children[0].props.foregroundStyle),pairInk);
+ assert.deepEqual(plain(button.children[0].props.foregroundStyle),pairInk);
+ assert.deepEqual(plain(fill),{light:'#F5F5F7',dark:'#303032'});
  assert.deepEqual(plain(chip.props.background.props.fill),{light:'#F2F2F4',dark:fill.dark});
 }
 async function render(family,rows,settings={},days=1,offline=false,displaySize={width:330,height:164}){
@@ -61,7 +64,7 @@ async function render(family,rows,settings={},days=1,offline=false,displaySize={
   const parts=stack.children.filter(c=>c.type==='HStack'),principal=parts[0].children[1];
   const upper=parts[0].children[0],lower=parts[2].children[0],result=parts[2].children[1];
   assert.equal(parts[2].type,'HStack');assert.deepEqual(plain(result.props),plain(principal.props));
-  assert.equal(lower.props.background.type,'RoundedRectangle');checkChipColor(lower,parts[1]);assert.deepEqual(plain(lower.props),plain(upper.props));
+  assert.equal(lower.props.background.type,'RoundedRectangle');checkChipColor(upper,parts[1]);checkChipColor(lower,parts[1]);assert.deepEqual(plain(lower.props),plain(upper.props));
   assert.equal(lower.children[0].children[0],'CNY');assert.match(result.children[0],/^[0-9,.]+$/);
   assert.deepEqual(plain(principal.props.foregroundStyle),{light:'#1C1C1E',dark:'#FFFFFF'});assert.equal(principal.props.fontWeight,'bold');assert.equal(principal.props.font,20);
   assert.equal(parts[1].props.frame.width,upper.props.frame.width);
