@@ -452,9 +452,7 @@ function chart(records,stats) {
     const d=Core.smoothPath(points),end=points[points.length-1];
     root.append(
       svg('path',{d:`${d} L${end[0].toFixed(2)},198 L${points[0][0].toFixed(2)},198 Z`,fill:'url(#chartGrad)'}),
-      svg('path',{d,fill:'none',stroke:'#ef2c73','stroke-width':'2.2','stroke-linecap':'round','stroke-linejoin':'round'}),
-      svg('circle',{cx:end[0].toFixed(2),cy:end[1].toFixed(2),r:'6',fill:'#ef2c73','fill-opacity':'.22'}),
-      svg('circle',{cx:end[0].toFixed(2),cy:end[1].toFixed(2),r:'3',fill:'#ef2c73'})
+      svg('path',{d,fill:'none',stroke:'#ef2c73','stroke-width':'2.2','stroke-linecap':'round','stroke-linejoin':'round'})
     );
   }
   else root.append(svg('circle',{cx:points[0][0],cy:points[0][1],r:'3.5',fill:'#ef2c73'}));

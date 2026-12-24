@@ -87,6 +87,7 @@ test('汇率详情走势图采用圆滑二次贝塞尔过渡、圆角衔接且�
   a.document.querySelector('.swipe.right').click();await tick();
   assert.equal(a.page,'detail');
   const paths=[...a.document.querySelectorAll('#chart path')];
+  assert.equal(a.document.querySelectorAll('#chart circle').length,0,'曲线末端不绘制圆点及光晕');
   assert.equal(paths.length,2);
   const [area,line]=paths,d=line.getAttribute('d');
   assert.equal(line.getAttribute('stroke-linecap'),'round');
@@ -114,6 +115,7 @@ test('汇率详情走势图采用圆滑二次贝塞尔过渡、圆角衔接且�
  try{
   two.document.querySelector('.swipe.right').click();await tick();
   const paths=[...two.document.querySelectorAll('#chart path')];
+  assert.equal(two.document.querySelectorAll('#chart circle').length,0,'曲线末端不绘制圆点及光晕');
   assert.equal(paths.length,2);
   assert.match(paths[1].getAttribute('d'),/^M[\d.]+,[\d.]+ L[\d.]+,[\d.]+$/);
  }finally{await two.close();}
