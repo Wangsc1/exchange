@@ -94,9 +94,16 @@ async function render(family,rows,settings={},days=1,offline=false,displaySize=s
    assert.equal(svg.includes('stroke-dasharray'),large);
    if(large)assert.equal(nodes(plot,'Text').length,5);
   }else assert.equal(chart.children[0],'暂无走势');
+  assert.doesNotMatch(JSON.stringify(face),/缓存/);
   const dots=nodes(small?footer:money,'RoundedRectangle');
-  assert.equal(dots.length,settings.showSource!==false||offline||(small&&staleTrend)?1:0);
-  if(dots.length){assert.equal(dots[0].props.fill,'#ef2c73');assert.equal(dots[0].props.frame.width,5);}
+  assert.equal(dots.length,settings.showSource===false?0:1);
+  if(dots.length){
+   const caption=small?footer.children[0]:money.children.at(-1);
+   assert.deepEqual(caption.children.map(x=>x.type),['RoundedRectangle','Text']);
+   assert.equal(dots[0].props.frame.width,5);
+   const expected=offline||staleTrend||rows.length<2?{light:'#656569',dark:'#B0B0B3'}:'#ef2c73';
+   assert.deepEqual(plain(dots[0].props.fill),expected);
+  }
   if(small){assert.doesNotMatch(JSON.stringify(face),/最高|最低|平均|涨跌|period:/);}
   else{
    assert.equal(header.type,'HStack');assert.deepEqual(nodes(header,'Button').slice(1).map(b=>b.props.intent),['period:1','period:7','period:30']);
@@ -155,14 +162,50 @@ test('周期按钮只修改独立小组件周期，保持互换方向、刷新�
  assert.equal(storage.get('config.v1'),null);assert.equal(storage.get('settings.v1'),null);
 });
 
-test('三尺寸玫红来源点遵循来源开关，报价和走势缓存分别标记',async()=>{
- for(const family of ['systemSmall','systemMedium','systemLarge']){
+test('三尺寸保留来源左侧圆点，以灰色表示报价或走势异常，切换状态不改变布局或重复周期',async()=>{
+ for(const family of families){
   const text=await render(family,records);
   assert.ok(text.includes('"欧洲央行"'));assert.doesNotMatch(text,/数据 |1月2日/);
   if(family==='systemLarge'){assert.match(text,/1\/01/);assert.match(text,/1\/04/);}
-  assert.ok((await render(family,records,{},1,true)).includes('"缓存 · 欧洲央行"'));
-  assert.ok((await render(family,records,{showSource:false},1,true)).includes('"缓存"'));
+  for(const [offline,stale] of [[true,false],[false,true],[true,true]]){
+   const fallback=await render(family,records,{},1,offline,sizes[family],stale);
+   assert.equal(fallback.replace('"fill":{"light":"#656569","dark":"#B0B0B3"}','"fill":"#ef2c73"'),text);
+   assert.doesNotMatch(await render(family,records,{showSource:false},1,offline,sizes[family],stale),/欧洲央行|缓存/);
+  }
  }
+});
+test('24 时和 7 天走势不等待报价，正常重复行情不判为回退，日线仍以报价日截止',async()=>{
+ for(const days of [1,7,30]){
+  const calls=[];let release;
+  const gate=new Promise(resolve=>{release=resolve});
+  const svc=service(fakeStorage(),async url=>{
+   calls.push(url);
+   if(!url.includes('yahoo')&&!url.includes('from='))await gate;
+   return {ok:true,json:async()=>url.includes('yahoo')?yahoo:url.includes('from=')?records:latest};
+  });
+  const pending=svc.widgetData({...config,days},'ecb',true);
+  const early=calls.slice();release();const data=await pending;
+  assert.equal(early.some(url=>url.includes('yahoo')),days!==30);
+  assert.equal(early.some(url=>url.includes('from=')),false);
+  if(days===30)assert.ok(calls.some(url=>url.includes('to='+data.date)));
+  const again=await svc.widgetData({...config,days},'ecb',true);
+  assert.deepEqual(again.records,data.records);assert.ok(!again.offline&&!again.staleTrend);
+ }
+});
+test('报价等待期间走势失败不影响金额，超时仅回退当前周期，重新成功后清除异常',async()=>{
+ let mode='ok';const svc=service(fakeStorage(),async url=>{
+  if(!url.includes('yahoo')){await new Promise(r=>setImmediate(r));return {ok:true,json:async()=>latest};}
+  if(mode==='error')throw Error('offline');
+  if(mode==='slow')return new Promise(()=>{});
+  return {ok:true,json:async()=>yahoo};
+ });
+ const fresh=await svc.widgetData(config,'ecb',true);
+ mode='error';const missed=await svc.widgetData({...config,days:7},'ecb',true,true);
+ assert.equal(missed.records.length,0);assert.equal(missed.rate,fresh.rate);assert.equal(missed.offline,false);
+ const fallback=await svc.widgetData(config,'ecb',true);assert.ok(fallback.staleTrend&&!fallback.offline);
+ mode='ok';const recovered=await svc.widgetData(config,'ecb',true);assert.ok(!recovered.staleTrend&&!recovered.offline);
+ mode='slow';const timeout=await svc.widgetData(config,'ecb',true,false,10);
+ assert.ok(timeout.staleTrend&&!timeout.offline);assert.deepEqual(timeout.records,fresh.records);
 });
 test('小组件超时只使用经过新时差规则计算的双币交叉缓存',async()=>{
  const w={...config,base:'JPY'},store=fakeStorage({'rates.ecb.v2':fixture,'intraday.JPY.CNY.24':records.map(r=>({...r,base:'JPY'}))});
@@ -172,10 +215,10 @@ test('小组件超时只使用经过新时差规则计算的双币交叉缓存',
  const cached=svc.cachedWidget(w,'ecb',true);assert.ok(cached.staleTrend);assert.equal(cached.records.length,3);assert.deepEqual(plain(cached.records),plain(fresh.value));
 });
 
-test('小屏长周期及缓存提示不挤占曲线宽度，隐藏来源仍标记走势缓存',async()=>{
+test('小屏隐藏来源时不显示状态点或缓存文字，保留长周期标签和全宽走势',async()=>{
  for(const [family,width,height] of [['systemSmall',141,141],['systemMedium',292,141],['systemLarge',292,311]]){
   const text=await render(family,records,{showSource:false},365,false,{width,height},true);
-  assert.match(text,family==='systemSmall'?/走势缓存/:/缓存 · 1年/);
+  assert.doesNotMatch(text,/缓存|欧洲央行/);if(family!=='systemSmall')assert.match(text,/1年/);
   const svg=nodes(JSON.parse(text),'SVG')[0];assert.equal(svg.props.frame.width,width);
   assert.ok(svg.props.frame.height>25);assert.equal((svg.props.code.match(/stop-color="#ef2c73"/g)||[]).length,2);
  }

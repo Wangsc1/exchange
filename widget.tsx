@@ -24,14 +24,13 @@ function percent(n:number){return `${n>=0?'+':''}${n.toFixed(4)}%`}
 function tint(n:number){return n===0?gray:n>0?gain:loss}
 const shortcuts=[{days:1,label:'24小时'},{days:7,label:'7天'},{days:30,label:'1月'}]
 
-function Caption({data,small=false}:{data:WidgetData;small?:boolean}){
+function Caption({data}:{data:WidgetData}){
  const source=data.source==='ecb'?'欧洲央行':SOURCE_MAP.get(data.source)?.name.replace('Frankfurter · ','')
- const status=data.offline?'缓存':small&&data.staleTrend?'走势缓存':''
- const caption=[status,data.settings.showSource?source:''].filter(Boolean).join(' · ')
- if(!caption)return null
+ if(!source)return null
+ const unavailable=data.offline||data.staleTrend||data.records.length<2
  return <HStack spacing={4}>
-  <RoundedRectangle cornerRadius={2.5} fill={rose} frame={{width:5,height:5}}/>
-  <Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.55}>{caption}</Text>
+  <RoundedRectangle cornerRadius={2.5} fill={unavailable?gray:rose} frame={{width:5,height:5}}/>
+  <Text font={10} foregroundStyle={gray} lineLimit={1} minScaleFactor={0.55}>{source}</Text>
  </HStack>
 }
 
@@ -126,17 +125,17 @@ function Face({data}:{data:WidgetData}){
  const small=Widget.family==='systemSmall',large=Widget.family==='systemLarge'
  const width=Widget.displaySize.width||(small?164:349),height=Widget.displaySize.height||(large?366:164)
  const {days}=data.config
- const caption=data.settings.showSource||data.offline
+ const caption=data.settings.showSource
  // 只给文字行留边，图表直接从组件左边缘画到右边缘。
  if(small){
-  const gap=height<155?5:7,footer=caption||data.staleTrend
+  const gap=height<155?5:7
   const inset=12,head=capsuleHeight(false),moneyHeight=24
-  const plotHeight=height-2*inset-head-moneyHeight-2*gap-(footer?14+gap:0)
+  const plotHeight=height-2*inset-head-moneyHeight-2*gap-(caption?14+gap:0)
   return <VStack spacing={gap} frame={full}>
    <Pair data={data}/>
    <HStack spacing={0} frame={{width:width-20,height:moneyHeight}}><Amounts data={data} font={width<155?16:18}/></HStack>
    <Trend data={data} width={width} height={Math.max(18,plotHeight)}/>
-   {footer?<HStack spacing={0} frame={{width:width-2*inset,height:14}}><Caption data={data} small/></HStack>:null}
+   {caption?<HStack spacing={0} frame={{width:width-2*inset,height:14}}><Caption data={data}/></HStack>:null}
   </VStack>
  }
  const inner=width-(large?36:30),gap=large?14:height<155?4:5
@@ -144,7 +143,7 @@ function Face({data}:{data:WidgetData}){
  const head=capsuleHeight(large),moneyHeight=large?31:26,metrics=large?36:29
  const plotHeight=height-(large?34:22)-head-moneyHeight-metrics-3*gap-(showAxis?19:0)
  const label=PERIODS.find(p=>p.days===days)!.label
- const note=data.staleTrend?`缓存 · ${label}`:shortcuts.some(item=>item.days===days)?'':label
+ const note=shortcuts.some(item=>item.days===days)?'':label
  const buttons=Math.min(width*(large ? .45 : .435),inner-(large?110:100)-(note?42:8))
  return <VStack spacing={gap} frame={full}>
   <HStack spacing={0} frame={{width:inner,height:head}}>

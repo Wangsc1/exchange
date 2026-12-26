@@ -158,12 +158,18 @@ export async function widgetData(config:Core.WidgetConfig,source:string,trend:bo
  let quoteOnly:WidgetData|undefined, timer:ReturnType<typeof setTimeout>|undefined
  const read=async()=>{
   const {base,quote,days}=config
-  const result=await latest(source,force)
+  // 日内走势不依赖报价日期，和报价并发读取，共用原有刷新预算。
+  // 立即接住走势错误，避免在等待报价或报价失败时产生未处理的拒绝。
+  const quoteRequest=latest(source,force)
+  const intradayRequest=trend&&(days===1||days===7)
+   ?intraday({base,quote,hours:days*24}).catch(()=>null):null
+  const result=await quoteRequest
   const data=widgetQuote(config,source,result.value,result.offline)
   quoteOnly=data
   if(!trend)return data
   try{
-   const series=days===1||days===7?await intraday({base,quote,hours:days*24}):await history({base,quote,days,end:data.date})
+   const series=intradayRequest?await intradayRequest:await history({base,quote,days,end:data.date})
+   if(!series)return data
    return {...data,records:series.value,staleTrend:series.offline}
   }catch{return data}
  }
