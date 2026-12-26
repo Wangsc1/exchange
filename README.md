@@ -1,6 +1,6 @@
 # 汇率
 
-面向 **iPhone Scripting App**的法币参考汇率工具。当前 **1.5.72**。仅供参考，不是实时成交价、银行或银行卡结算报价。支持约160种法币，另含少量加密货币与贵金属（仅开源源提供，非央行汇率）。
+面向 **iPhone Scripting App**的法币参考汇率工具。当前 **1.5.73**。仅供参考，不是实时成交价、银行或银行卡结算报价。支持约160种法币，另含少量加密货币与贵金属（仅开源源提供，非央行汇率）。
 
 ## 一键导入
 
@@ -55,7 +55,7 @@
 - **货币默认值**：1/10/100/1,000/10,000，默认100；用于启动、基准点击、详情、恢复列表及AC/删空。主动改值后立即应用到主页；若保存期间已开始新输入，则保留新输入。重选相同默认值不重置算式。
 - **小数点位数**：设置→「小数点设置」→「法定货币」。可选无（0）/2/4位，行高64px、标签16px、灰色示例14px（`1,234`、`1,234.00`等）、右侧对勾，无卡片边框。保存后返回小数点设置，当前值即时同步。旧合法0–8位（含奇数）保留至主动新选，默认仍2位，不静默重置。主页/详情金额及最高最低平均按该位数显示，涨跌百分比仍4位。
 - **恢复默认币种列表**需confirm二次确认，恢复默认六币、基准CNY和当前默认金额，不重置其余设置或缓存。
-- 设置底部「汇率 版本 1.5.72」来自core.ts VERSION。
+- 设置底部「汇率 版本 1.5.73」来自core.ts VERSION。
 
 没有当地货币开关：Intl/navigator.language不能可靠读取系统货币，故不猜测、不修改配置。没有更多设置，不扩大行情范围；加密货币与贵金属只在所选来源提供时出现。
 
@@ -135,7 +135,7 @@ Frankfurter免费API仍遵守各提供方条款。不保证SLA和交易准确性
 
 官方私有Storage：`config.v1`保存六币/基准/金额，`settings.v1`保存开关/源/默认金额/小数位。逐字段校验，损坏恢复默认，不因字段顺序误报。
 
-最新缓存独立键：`rates.ecb.v2`、`rates.boc.v1`、`rates.bdi.v1`、`rates.nbp.v1`、`rates.cbkkw.v1`、`rates.lb.v1`、`rates.nbu.v1`、`rates.boe.v1`、`rates.amcm.v1`、`rates.mas.v1`、`rates.er.v1`、`rates.fawaz-cdn.v1`、`rates.fawaz-pages.v1`、`rates.float.v1`、`rates.safe.v1`、`rates.fed.v1`、`rates.inforeuro.v1`、`rates.cbr.v1`。同一运行环境合并同源在途报价请求，写入时比对可见的缓存日期和取得时间，避免旧报价回写。成功取得时间为各键加 `.fetchedAt`；er额外 `.attemptAt`限制失败重试。er一小时内复用，其余20秒内复用；网络/HTTP/解析失败只回退本源，标明离线、日期和原因。无缓存不合成行情，历史与日内缓存合计最多60份，淘汰前校验键名，异常索引不得删除用户配置。日历史按货币对、周期、截止日隔离，旧键只在末点与截止日一致且校验通过时兼容读取。日内按货币对与周期合并在途请求，写入前比较缓存末点；要求时间递增、无重复，首尾不超过对应窗口。
+最新缓存独立键：`rates.ecb.v2`、`rates.boc.v1`、`rates.bdi.v1`、`rates.nbp.v1`、`rates.cbkkw.v1`、`rates.lb.v1`、`rates.nbu.v1`、`rates.boe.v1`、`rates.amcm.v1`、`rates.mas.v1`、`rates.er.v1`、`rates.fawaz-cdn.v1`、`rates.fawaz-pages.v1`、`rates.float.v1`、`rates.safe.v1`、`rates.fed.v1`、`rates.inforeuro.v1`、`rates.cbr.v1`。同一运行环境合并同源在途报价请求，写入时比对可见的缓存日期和取得时间，避免旧报价回写。成功取得时间为各键加 `.fetchedAt`；er额外 `.attemptAt`限制失败重试。er一小时内复用，其余20秒内复用；网络/HTTP/解析失败只回退本源，标明离线、日期和原因。无缓存不合成行情，历史与日内缓存合计最多60份，淘汰前校验键名，异常索引不得删除用户配置。日历史按货币对、周期、截止日隔离，旧键只在末点与截止日一致且校验通过时兼容读取。日内按货币对与周期合并在途请求，写入前比较缓存末点；要求时间递增、无重复，首尾不超过对应窗口。24 时走势若在线返回的末点是同一已结束的 15 分钟区间起点，且汇率与本地较晚的末点完全一致，则保留本地时间并视为在线确认；异价、跨区间倒退或断网仍保留异常标记。
 
 设置顶部「上次更新 今天/昨天/日期HH:mm」是本源最近成功取得的本地时间，离线不改为当前时间；旧缓存无时间显示暂无记录。网络20秒超时；Storage异步刷盘，不承诺强制终止瞬间持久化。用户金额与配置不上传网络。
 
@@ -143,7 +143,7 @@ Frankfurter免费API仍遵守各提供方条款。不保证SLA和交易准确性
 
 使用当前Scripting App。[一键导入](https://scripting.fun/import_scripts?urls=["https%3A%2F%2Fgithub.com%2FWangsc1%2Fexchange"])；更新用 **Scripting自带长按更新或一键导入**，保留 `script.json.remoteResource.url`，无应用内更新、无update.ts。
 
-本地导入需 `script.json`、`index.tsx`、`navigation.ts`、`core.ts`、`service.ts`、`widget.tsx`、`app_intents.tsx`及完整 `web/`。core/script/version三处同步1.5.72，version.json保留中文摘要和文件清单。
+本地导入需 `script.json`、`index.tsx`、`navigation.ts`、`core.ts`、`service.ts`、`widget.tsx`、`app_intents.tsx`及完整 `web/`。core/script/version三处同步1.5.73，version.json保留中文摘要和文件清单。
 
 ## 开发与验证
 

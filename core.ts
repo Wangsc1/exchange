@@ -290,20 +290,25 @@ export function statistics(records:Rate[]) {
 }
 export type CacheStore = {get:(key:string)=>unknown;set:(key:string,value:unknown)=>boolean}
 // 缓存必须重新校验；网络/HTTP/解析失败时仅返回真实缓存，并显式标记离线。
-export async function cached<T>(store:CacheStore,key:string,load:()=>Promise<unknown>,validate:(x:unknown)=>T,preferExisting?:(current:T,incoming:T)=>boolean):Promise<{value:T;offline:boolean;warning:string}> {
+export async function cached<T>(store:CacheStore,key:string,load:()=>Promise<unknown>,validate:(x:unknown)=>T,preferExisting?:(current:T,incoming:T)=>boolean|'confirmed'):Promise<{value:T;offline:boolean;warning:string}> {
   try {
     const value=validate(await load())
     if(preferExisting){
       let current:T|undefined
       try{current=validate(store.get(key))}catch{/* 空或损坏的缓存允许正常替换 */}
-      if(current!==undefined&&preferExisting(current,value))return {value:current,offline:true,warning:'收到较旧报价，保留本源较新缓存'}
+      if(current!==undefined){
+        const decision=preferExisting(current,value)
+        // 仅校验成功的在线响应可确认已有末点；保留更精确的时间，不重复写入。
+        if(decision==='confirmed')return {value:current,offline:false,warning:''}
+        if(decision)return {value:current,offline:true,warning:'收到较旧报价，保留本源较新缓存'}
+      }
     }
     const saved=store.set(key,value)
     return {value,offline:false,warning:saved?'':'缓存保存失败，下次离线可能不可用'}
   }
   catch(e) {try{return {value:validate(store.get(key)),offline:true,warning:`连接失败，使用缓存：${e instanceof Error?e.message:'未知错误'}`}}catch{throw new Error(`无法取得数据且没有可用缓存：${e instanceof Error?e.message:'未知错误'}`)}}
 }
-export const VERSION='1.5.72'
+export const VERSION='1.5.73'
 
 // ---- 24时/7天：日内行情（Yahoo Finance 非官方图表接口），以 USD 为中间腿交叉计算 ----
 export type Point={t:number;v:number}

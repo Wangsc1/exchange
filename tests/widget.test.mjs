@@ -240,6 +240,41 @@ test('24 时主站阻塞时提前走 15 分钟备用行情，首个有效结果�
  assert.equal(result.records.length,3);assert.ok(!result.staleTrend&&!result.offline);
  assert.deepEqual(plain(store.get('intraday.USD.CNY.24')),plain(result.records));
 });
+test('24 时：05:32 同价末点被 05:30 收盘柱确认，详情与组件均在线，保留原始时间',async()=>{
+ const t=Date.parse('2025-12-26T05:30:00+08:00')/1000;
+ for(const reverse of [false,true]){
+  const w=reverse?{...config,base:'CNY',quote:'USD'}:config;
+  const key=`intraday.${w.base}.${w.quote}.24`,store=fakeStorage();let end=t+120,requests=0;
+  const svc=service(store,async url=>{
+   if(!url.includes('yahoo'))return {ok:true,json:async()=>latest};
+   requests++;const body=plain(yahoo);body.chart.result[0].timestamp=[t-3600,t-900,end];
+   return {ok:true,json:async()=>body};
+  });
+  const cached=await svc.widgetData(w,'ecb',true);end=t;
+  const detail=await svc.intraday({base:w.base,quote:w.quote,hours:24});
+  assert.equal(detail.offline,false);assert.equal(detail.warning,'');
+  const fresh=await svc.widgetData(w,'ecb',true);
+  assert.ok(!fresh.staleTrend&&!fresh.offline);assert.equal(requests,3);
+  assert.deepEqual(plain(fresh.records),plain(cached.records));
+  assert.equal(Date.parse(store.get(key).at(-1).date),(t+120)*1000);
+ }
+});
+test('24 时：同段异价、跨段同价、非整刻旧点、仍在形成的采样段和断网均不冒充确认',async()=>{
+ const t=Date.parse('2025-12-26T05:30:00+08:00')/1000;
+ for(const [grid,oldOffset,newOffset,price] of [[t,120,0,6.81],[t,900,0,6.8],[t,120,60,6.8],[Math.floor(Date.now()/900000)*900+900,120,0,6.8],[t,120,0,null]]){
+  let first=true;const svc=service(fakeStorage(),async url=>{
+   if(!url.includes('yahoo'))return {ok:true,json:async()=>latest};
+   if(!first&&price===null)throw Error('offline');
+   const body=plain(yahoo),row=body.chart.result[0];row.timestamp=[grid-3600,grid-900,grid+(first?oldOffset:newOffset)];
+   if(!first)row.indicators.quote[0].close[2]=price;
+   return {ok:true,json:async()=>body};
+  });
+  const cached=await svc.widgetData(config,'ecb',true);first=false;
+  const detail=await svc.intraday({base:'USD',quote:'CNY',hours:24});
+  assert.ok(detail.offline&&detail.warning);const w=await svc.widgetData(config,'ecb',true);
+  assert.ok(w.staleTrend);assert.deepEqual(plain(w.records),plain(cached.records));
+ }
+});
 test('24 时旧响应会先核对备用站；两站都落后则保留较新缓存及灰点',async()=>{
  const store=fakeStorage(),urls=[];let mode='fresh';
  const api=service(store,async url=>{

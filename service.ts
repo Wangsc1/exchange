@@ -90,12 +90,21 @@ export async function history(params:{base:string;quote:string;days:number;end:s
  if(store.get(key)!=null)recordHistoryKey(key)
  return result
 }
-async function yahoo(code:string,range:string,interval:string,fastDay:boolean,notBefore:number):Promise<Core.Point[]|null>{
+const quarterHour=15*60000
+// Yahoo 的盘中末点可带秒，收盘后同一根 15 分钟柱改用区间起点。
+// 只确认已结束、整刻起始且未舍入汇率一致的柱；跨柱、异价仍按旧数据处理。
+function preferIntraday(current:Core.Rate,time:number,rate:number,hours:number):boolean|'confirmed'{
+ const cached=Date.parse(current.date)
+ if(time>=cached)return false
+ if(hours===24&&time%quarterHour===0&&cached<time+quarterHour&&Date.now()>=time+quarterHour&&rate===current.rate)return 'confirmed'
+ return true
+}
+async function yahoo(code:string,range:string,interval:string,fastDay:boolean,isOlder:(p:Core.Point)=>boolean):Promise<Core.Point[]|null>{
   if(code==='USD')return null
   const load=async(host:string,window:string)=>{
    const url=`https://${host}.finance.yahoo.com/v8/finance/chart/USD${code}=X?interval=${interval}&range=${window}`
    const points=Core.parseYahoo(await json(url,{'User-Agent':'Mozilla/5.0'}))
-   if(points[points.length-1].t<notBefore)throw Error('日内行情早于已有缓存')
+   if(isOlder(points[points.length-1]))throw Error('日内行情早于已有缓存')
    return points
   }
   if(!fastDay)return load('query1',range).catch(()=>load('query2',range))
@@ -133,18 +142,25 @@ async function fetchIntraday(key:string,{base,quote,hours}:IntradayParams,fastDa
  const range=hours===24?'2d':'7d',interval=hours===24?'15m':'30m'
  const result=await Core.cached(store,key,async()=>{
   // 只以请求开始前的有效缓存作比较。双腿交叉允许一侧落后一个采样间隔。
-  let notBefore=-Infinity
+  let last:Core.Rate|undefined
   if(fastDay){
    try{
     const cached=Core.validateIntraday(store.get(key),base,quote,hours)
-    notBefore=Date.parse(cached[cached.length-1].date)-(base==='USD'||quote==='USD'?0:15*60000)
+    last=cached[cached.length-1]
    }catch{/* 无可用缓存时不限制首个响应 */}
   }
-  const leg=(code:string)=>yahoo(code,range,interval,fastDay,notBefore)
+  const isOlder=(p:Core.Point)=>{
+   if(!last)return false
+   if(base!=='USD'&&quote!=='USD')return p.t<Date.parse(last.date)-quarterHour
+   return preferIntraday(last,p.t,base==='USD'?p.v:1/p.v,hours)===true
+  }
+  const leg=(code:string)=>yahoo(code,range,interval,fastDay,isOlder)
   const [a,b]=await Promise.all([leg(base),leg(quote)])
   return Core.crossIntraday(base,quote,a,b,hours)
- },x=>Core.validateIntraday(x,base,quote,hours),(current,incoming)=>
-  Date.parse(current[current.length-1].date)>Date.parse(incoming[incoming.length-1].date))
+ },x=>Core.validateIntraday(x,base,quote,hours),(current,incoming)=>{
+  const end=incoming[incoming.length-1]
+  return preferIntraday(current[current.length-1],Date.parse(end.date),end.rate,hours)
+ })
  if(store.get(key)!=null)recordHistoryKey(key)
  return result
 }

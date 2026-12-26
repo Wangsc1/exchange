@@ -378,8 +378,14 @@ async function cached(store, key, load, validate, preferExisting) {
                 current = validate(store.get(key));
             }
             catch { /* 空或损坏的缓存允许正常替换 */ }
-            if (current !== undefined && preferExisting(current, value))
-                return { value: current, offline: true, warning: '收到较旧报价，保留本源较新缓存' };
+            if (current !== undefined) {
+                const decision = preferExisting(current, value);
+                // 仅校验成功的在线响应可确认已有末点；保留更精确的时间，不重复写入。
+                if (decision === 'confirmed')
+                    return { value: current, offline: false, warning: '' };
+                if (decision)
+                    return { value: current, offline: true, warning: '收到较旧报价，保留本源较新缓存' };
+            }
         }
         const saved = store.set(key, value);
         return { value, offline: false, warning: saved ? '' : '缓存保存失败，下次离线可能不可用' };
@@ -393,7 +399,7 @@ async function cached(store, key, load, validate, preferExisting) {
         }
     }
 }
-exports.VERSION = '1.5.72';
+exports.VERSION = '1.5.73';
 function parseYahoo(data) {
     const r = data?.chart?.result?.[0];
     const ts = r?.timestamp, close = r?.indicators?.quote?.[0]?.close;
