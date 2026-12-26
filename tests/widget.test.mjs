@@ -220,6 +220,40 @@ test('报价等待期间走势失败不影响金额，超时仅回退当前周�
  mode='slow';const timeout=await svc.widgetData(config,'ecb',true,false,10);
  assert.ok(timeout.staleTrend&&!timeout.offline);assert.deepEqual(timeout.records,fresh.records);
 });
+test('24 时主站阻塞时提前走 15 分钟备用行情，首个有效结果胜出，迟到响应不改写缓存',async()=>{
+ const store=fakeStorage(),urls=[];let release;
+ const stalled=new Promise(r=>release=r);
+ const fetch=async url=>{
+  if(!url.includes('yahoo'))return {ok:true,json:async()=>latest};
+  urls.push(url);
+  if(url.includes('query1.'))return stalled;
+  const body=plain(yahoo),r=body.chart.result[0];
+  r.timestamp.unshift(r.timestamp[0]-172800);r.indicators.quote[0].close.unshift(5);
+  return {ok:true,json:async()=>body};
+ };
+ // 按比例缩短备用请求和组件截止计时，不改变两者的先后顺序。
+ const svc=loadTS('service.ts',{'./core':Core,scripting:{fetch}},{Storage:store,setTimeout:(fn,ms)=>setTimeout(fn,ms/100),clearTimeout}).exports;
+ const result=await svc.widgetData(config,'ecb',true);
+ const late=plain(yahoo);late.chart.result[0].indicators.quote[0].close[2]=6.99;
+ release({ok:true,json:async()=>late});await new Promise(r=>setImmediate(r));
+ assert.equal(urls.length,2);assert.match(urls[1],/query2.*interval=15m&range=5d/);
+ assert.equal(result.records.length,3);assert.ok(!result.staleTrend&&!result.offline);
+ assert.deepEqual(plain(store.get('intraday.USD.CNY.24')),plain(result.records));
+});
+test('24 时旧响应会先核对备用站；两站都落后则保留较新缓存及灰点',async()=>{
+ const store=fakeStorage(),urls=[];let mode='fresh';
+ const api=service(store,async url=>{
+  if(!url.includes('yahoo'))return {ok:true,json:async()=>latest};
+  urls.push(url);const body=plain(yahoo),r=body.chart.result[0];
+  if(mode==='bothOld'||(mode==='firstOld'&&url.includes('query1.')))r.timestamp=r.timestamp.map(t=>t-900);
+  return {ok:true,json:async()=>body};
+ });
+ const fresh=await api.widgetData(config,'ecb',true);assert.equal(urls.length,1);
+ mode='firstOld';const verified=await api.widgetData(config,'ecb',true);
+ assert.equal(urls.length,3);assert.equal(verified.staleTrend,false);assert.deepEqual(verified.records,fresh.records);
+ mode='bothOld';const fallback=await api.widgetData(config,'ecb',true);
+ assert.equal(urls.length,5);assert.ok(fallback.staleTrend);assert.deepEqual(fallback.records,fresh.records);
+});
 test('小组件超时只使用经过新时差规则计算的双币交叉缓存',async()=>{
  const w={...config,base:'JPY'},store=fakeStorage({'rates.ecb.v2':fixture,'intraday.JPY.CNY.24':records.map(r=>({...r,base:'JPY'}))});
  const svc=service(store,async()=>({ok:true,json:async()=>yahoo}));

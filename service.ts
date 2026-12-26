@@ -90,10 +90,28 @@ export async function history(params:{base:string;quote:string;days:number;end:s
  if(store.get(key)!=null)recordHistoryKey(key)
  return result
 }
-async function yahoo(code:string,range:string,interval:string):Promise<Core.Point[]|null>{
+async function yahoo(code:string,range:string,interval:string,fastDay:boolean,notBefore:number):Promise<Core.Point[]|null>{
   if(code==='USD')return null
-  const path=`/v8/finance/chart/USD${code}=X?interval=${interval}&range=${range}`,h={'User-Agent':'Mozilla/5.0'}
-  try{return Core.parseYahoo(await json('https://query1.finance.yahoo.com'+path,h))}catch{return Core.parseYahoo(await json('https://query2.finance.yahoo.com'+path,h))}
+  const load=async(host:string,window:string)=>{
+   const url=`https://${host}.finance.yahoo.com/v8/finance/chart/USD${code}=X?interval=${interval}&range=${window}`
+   const points=Core.parseYahoo(await json(url,{'User-Agent':'Mozilla/5.0'}))
+   if(points[points.length-1].t<notBefore)throw Error('日内行情早于已有缓存')
+   return points
+  }
+  if(!fastDay)return load('query1',range).catch(()=>load('query2',range))
+  // 组件默认只有 8 秒。主站慢时提前启动备用站，失败或旧数据则立即尝试。
+  // 备用站取相同的 15 分钟粒度，统一由 crossIntraday 截取末 24 小时。
+  const primary=load('query1',range).catch(()=>null)
+  let timer:ReturnType<typeof setTimeout>|undefined
+  try{
+   const early=await Promise.race([primary,new Promise<null>(r=>{timer=setTimeout(()=>r(null),2500)})])
+   if(early)return early
+  }finally{if(timer!==undefined)clearTimeout(timer)}
+  const backup=load('query2','5d').catch(()=>null)
+  // 先失败的一方不能终止另一方。只有胜出的数据进入后面的校验和写缓存流程。
+  const points=await Promise.race([primary,backup]) ?? await backup ?? await primary
+  if(!points)throw Error('未取得有效的 24 小时行情')
+  return points
 }
 // 旧交叉序列缺少两边各自的时间戳，不能验证时差；单边美元序列仍可复用。
 function intradayKey(base:string,quote:string,hours:number){
@@ -102,19 +120,28 @@ function intradayKey(base:string,quote:string,hours:number){
 }
 type IntradayParams={base:string;quote:string;hours:number}
 const pendingIntraday=new Map<string,ReturnType<typeof fetchIntraday>>()
-export async function intraday(params:IntradayParams){
+export async function intraday(params:IntradayParams,widget=false){
  const {base,quote,hours}=params
  if(!Core.CURRENCY_MAP.has(base)||!Core.CURRENCY_MAP.has(quote)||base===quote||(hours!==24&&hours!==168))throw new Error('日内周期无效')
  const key=intradayKey(base,quote,hours),pending=pendingIntraday.get(key)
  if(pending)return pending
- const request=fetchIntraday(key,params)
+ const request=fetchIntraday(key,params,widget&&hours===24)
  pendingIntraday.set(key,request)
  try{return await request}finally{pendingIntraday.delete(key)}
 }
-async function fetchIntraday(key:string,{base,quote,hours}:IntradayParams){
+async function fetchIntraday(key:string,{base,quote,hours}:IntradayParams,fastDay:boolean){
  const range=hours===24?'2d':'7d',interval=hours===24?'15m':'30m'
  const result=await Core.cached(store,key,async()=>{
-  const [a,b]=await Promise.all([yahoo(base,range,interval),yahoo(quote,range,interval)])
+  // 只以请求开始前的有效缓存作比较。双腿交叉允许一侧落后一个采样间隔。
+  let notBefore=-Infinity
+  if(fastDay){
+   try{
+    const cached=Core.validateIntraday(store.get(key),base,quote,hours)
+    notBefore=Date.parse(cached[cached.length-1].date)-(base==='USD'||quote==='USD'?0:15*60000)
+   }catch{/* 无可用缓存时不限制首个响应 */}
+  }
+  const leg=(code:string)=>yahoo(code,range,interval,fastDay,notBefore)
+  const [a,b]=await Promise.all([leg(base),leg(quote)])
   return Core.crossIntraday(base,quote,a,b,hours)
  },x=>Core.validateIntraday(x,base,quote,hours),(current,incoming)=>
   Date.parse(current[current.length-1].date)>Date.parse(incoming[incoming.length-1].date))
@@ -162,7 +189,7 @@ export async function widgetData(config:Core.WidgetConfig,source:string,trend:bo
   // 立即接住走势错误，避免在等待报价或报价失败时产生未处理的拒绝。
   const quoteRequest=latest(source,force)
   const intradayRequest=trend&&(days===1||days===7)
-   ?intraday({base,quote,hours:days*24}).catch(()=>null):null
+   ?intraday({base,quote,hours:days*24},true).catch(()=>null):null
   const result=await quoteRequest
   const data=widgetQuote(config,source,result.value,result.offline)
   quoteOnly=data
