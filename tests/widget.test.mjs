@@ -84,7 +84,7 @@ async function render(family,rows,settings={},days=1,offline=false,displaySize=s
    assert.equal(periods.props.padding,undefined);
    for(const b of nodes(periods,'Button'))assert.equal(b.children[0].props.frame.height+4,capsule.props.frame.height);
   }
-  assert.doesNotMatch(JSON.stringify(face),/1 (USD|CNY) =|汇率详情|美元|人民币|¥|\$/);
+  assert.doesNotMatch(JSON.stringify(face).replace('国家外汇管理局 · 人民币中间价',''),/1 (USD|CNY) =|汇率详情|美元|人民币|¥|\$/);
   const chart=small?plot:plot.children[0];
   assert.equal(chart.props.frame.width,displaySize.width);assert.ok(chart.props.frame.height>=18);
   if(rows.length>1){
@@ -136,7 +136,7 @@ test('三尺寸按设置换算，移除单位汇率，统计与详情同口径�
   }
  }
  const one=await render('systemLarge',records.slice(0,1),{defaultAmount:1,decimals:0});
- assert.ok(one.includes('欧洲央行'));assert.doesNotMatch(await render('systemSmall',records),/人民币|¥/);assert.doesNotMatch(one,/0\.0000%/);
+ assert.ok(one.includes('欧洲央行 ECB'));assert.doesNotMatch(await render('systemSmall',records),/人民币|¥/);assert.doesNotMatch(one,/0\.0000%/);
 });
 
 test('中大号走势仅显示周期，报价来源仍可见',async()=>{
@@ -146,7 +146,7 @@ test('中大号走势仅显示周期，报价来源仍可见',async()=>{
   for(const [d,title] of [[1,'24小时'],[7,'7天'],[30,'1月']]){
    assert.ok(text.includes(JSON.stringify(title)));assert.equal(text.split(JSON.stringify('period:'+d)).length,2);
   }
-  assert.equal(text.split('#C51D5B').length,[1,7,30].includes(days)?2:1);assert.doesNotMatch(text,/· Yahoo|· ECB/);assert.match(text,/欧洲央行/);
+  assert.equal(text.split('#C51D5B').length,[1,7,30].includes(days)?2:1);assert.doesNotMatch(text,/· Yahoo|· ECB/);assert.match(text,/欧洲央行 ECB/);
  }
 });
 
@@ -162,10 +162,23 @@ test('周期按钮只修改独立小组件周期，保持互换方向、刷新�
  assert.equal(storage.get('config.v1'),null);assert.equal(storage.get('settings.v1'),null);
 });
 
+test('全部报价源在三种小屏尺寸保留名称和机构缩写，只省略 Frankfurter 前缀',async()=>{
+ const mismatches=[];
+ for(const source of Core.SOURCES){
+  const expected=source.name.replace(/^Frankfurter · /,'');
+  for(const [family,width,height] of [['systemSmall',141,141],['systemMedium',292,141],['systemLarge',292,311]]){
+   const view=JSON.parse(await render(family,records,{source:source.key},1,false,{width,height}));
+   const row=view.children[0].children[family==='systemSmall'?3:1];
+   const label=nodes(row,'Text').at(-1).children[0];
+   if(label!==expected)mismatches.push({family,expected,label});
+  }
+ }
+ assert.deepEqual(mismatches,[]);
+});
 test('三尺寸保留来源左侧圆点，以灰色表示报价或走势异常，切换状态不改变布局或重复周期',async()=>{
  for(const family of families){
   const text=await render(family,records);
-  assert.ok(text.includes('"欧洲央行"'));assert.doesNotMatch(text,/数据 |1月2日/);
+  assert.ok(text.includes('"欧洲央行 ECB"'));assert.doesNotMatch(text,/数据 |1月2日/);
   if(family==='systemLarge'){assert.match(text,/1\/01/);assert.match(text,/1\/04/);}
   for(const [offline,stale] of [[true,false],[false,true],[true,true]]){
    const fallback=await render(family,records,{},1,offline,sizes[family],stale);

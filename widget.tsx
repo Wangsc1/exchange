@@ -25,7 +25,7 @@ function tint(n:number){return n===0?gray:n>0?gain:loss}
 const shortcuts=[{days:1,label:'24小时'},{days:7,label:'7天'},{days:30,label:'1月'}]
 
 function Caption({data}:{data:WidgetData}){
- const source=data.source==='ecb'?'欧洲央行':SOURCE_MAP.get(data.source)?.name.replace('Frankfurter · ','')
+ const source=SOURCE_MAP.get(data.source)?.name.replace(/^Frankfurter · /,'')
  if(!source)return null
  const unavailable=data.offline||data.staleTrend||data.records.length<2
  return <HStack spacing={4}>
