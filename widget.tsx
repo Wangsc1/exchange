@@ -169,6 +169,7 @@ async function run(){
   const config=readWidget(),settings=readSettings()
   minutes=config.minutes
   const quote=await widgetData(config,settings.source,true)
+  minutes=quote.retryMinutes??minutes
   const {defaultAmount,decimals}=settings
   const money=new Intl.NumberFormat('en-US',{minimumFractionDigits:decimals,maximumFractionDigits:decimals}).format
   const result=money(convert(defaultAmount,config.base,config.quote,quote.snapshot))

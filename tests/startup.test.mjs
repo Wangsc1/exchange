@@ -38,11 +38,23 @@ async function runEntry(mode='success'){
    views[4].handler({id:18,action:'config'});await tick();nodes.get('page3').navigationDestination.onChanged(false);assert.equal(views[4].disposed,false,'pop回调不得同步销毁原生转场持有的controller');await tick();assert.equal(views[4].disposed,false,'组件卸载后仍等待已发出的原生evaluate结束');finishReply();await tick();assert.equal(views[4].disposed,true);
    nodes.get('root').navigationDestination.onChanged(false);await tick();assert.equal(contexts.length,1);assert.equal(calls.filter(c=>c==='native-present').length,1);assert.equal(views[3].disposed,true);assert.equal(views[0].disposed,false);assert.match(views[0].evaluations.at(-1),/__exchangeResume/);assert.ok(!calls.includes('exit'));assert.equal(nodes.get('root').toolbar.cancellationAction.props.systemImage,'xmark');const oldPage=nodes.get('page3');const oldRootDestination=nodes.get('root').navigationDestination;const count=views.length;oldPage.onAppear();views[3].handler({id:99,action:'navigate',value:{page:'choices',state}});await tick();assert.equal(views.length,count);for(let i=0;i<3;i++){views[0].handler({id:100+i,action:'navigate',value:{page:'menu',state}});await tick();const id='page'+(5+i);const outgoing=nodes.get(id);oldRootDestination.onChanged(false);await tick();assert.equal(nodes.get('root').navigationDestination.isPresented,true,'旧onChanged不得关闭新子页');nodes.get('root').navigationDestination.onChanged(false);outgoing.onAppear();await tick();assert.equal(views.at(-1).disposed,true);}finishSettings();await tick();assert.match(views[0].evaluations.at(-1),/"source":"er"/);assert.match(views[0].evaluations.at(-1),/"needsRefresh":true/);assert.match(views[0].evaluations.at(-1),/"defaultAmount":1000/);dismiss();
   }
+  if(mode==='widget-status'){
+   views[0].handler({id:26,action:'widgetRefresh'});
+   for(let i=0;i<30&&!views[0].evaluations.length;i++)await tick();
+   assert.match(views[0].evaluations[0],/上次桌面：走势超时。本次已获取数据并请求重载/);
+   assert.deepEqual(calls.filter(s=>s.startsWith('widget-')),['widget-previous','widget-force','widget-reload']);dismiss();
+  }
   if(mode==='success'){await tick();const v=views[0];v.handler({id:1,action:'config'});await tick();v.handler({id:2,action:'latest',value:'ecb'});await tick();dismiss();}
   return pending;
  }}};
  if(mode==='missing')delete host.WebView;
  const svc={saveSettings:value=>new Promise(r=>finishSettings=()=>r(value)),readConfig:()=>Core.normalizeConfig(null),latest:()=>new Promise(r=>finishLatest=r)};
+ if(mode==='widget-status'){
+  host.Widget={reloadAll(){calls.push('widget-reload')}};
+  Object.assign(svc,{readWidget:()=>Core.widgetConfig(),readSettings:()=>Core.normalizeSettings(null),
+   lastDayIssue:()=>{calls.push('widget-previous');return '走势超时'},
+   widgetData:async(w,source,trend,force,budget)=>{assert.deepEqual([w.days,source,trend,force,budget],[1,'ecb',true,true,15000]);calls.push('widget-force');return {records:[{},{}]}}});
+ }
  loadTS('index.tsx',{'./service':svc,'./navigation':{NavigationSession},scripting:host},{React,
   WebViewController:function(){calls.push('create');const index=views.length;const v={
    handler:null,evaluations:[],disposed:false,
@@ -72,3 +84,5 @@ test('根页X调用整窗dismiss后释放controller并退出；子页无X且返�
 test('设置没有独立模态或自绘返回分支，所有页面沿用同一系统destination',()=>{const source=readFileSync(root+'index.tsx','utf8');assert.equal((source.match(/Navigation\.present\(/g)||[]).length,1);assert.doesNotMatch(source,/presentSettings|SettingsApp|closeSettings|chevron\.left|navigationBarBackButtonHidden/);assert.match(source,/navigationDestination=\{\{isPresented:presented,/);});
 
 test('根页toolbar不依赖presented拆装，子页不声明关闭工具栏，系统负责返回箭头转场',()=>{const source=readFileSync(root+'index.tsx','utf8');assert.match(source,/toolbar=\{id==='root'\?\{/);assert.doesNotMatch(source,/toolbar=\{id==='root'&&!presented/);});
+
+test('设置手动刷新先读取桌面异常，再强制联网并仅请求一次重载，提示区分上次和本次',async()=>{const r=await runEntry('widget-status');assert.equal(r.dialogs.length,0)});

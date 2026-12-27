@@ -111,11 +111,14 @@ function sameYahooClose(current:Core.Rate,rate:number){
 // 返回值只用于核对已有收盘末点，不作为价格时间，不生成任何行情点。
 function coveredClose(body:unknown,code:string,lastTime:number):number|undefined{
  const row=(body as {chart?:{result?:Array<{
-  meta?:{symbol?:string;dataGranularity?:string;currentTradingPeriod?:{regular?:{start:number;end:number}}}
+  meta?:{symbol?:string;currency?:string;instrumentType?:string;shortName?:string;dataGranularity?:string;currentTradingPeriod?:{regular?:{start:number;end:number}}}
   timestamp:number[];indicators:{quote:{close:(number|null)[]}[]}
  }>}})?.chart?.result?.[0]
  const meta=row?.meta,session=meta?.currentTradingPeriod?.regular
- if(!row||!session||meta?.symbol!==`USD${code}=X`||meta.dataGranularity!=='15m')return
+ if(!row||!session||meta?.dataGranularity!=='15m')return
+ // 不能仅凭别名猜方向：例如 CNY=X 还须明确标注 USD/CNY 和计价币种。
+ const alias=meta.symbol===`${code}=X`&&meta.instrumentType==='CURRENCY'&&meta.currency===code&&meta.shortName===`USD/${code}`
+ if(meta.symbol!==`USD${code}=X`&&!alias)return
  const {start,end}=session
  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start*1000>lastTime||end-start>86400)return
  const close=end*1000
@@ -141,12 +144,13 @@ function preferIntraday(current:Core.Rate,time:number,rate:number,hours:number,c
 type YahooLeg={points:Core.Point[];closedAt?:number}
 async function yahoo(code:string,range:string,interval:string,fastDay:boolean,isOlder:(p:Core.Point,closedAt?:number)=>boolean):Promise<YahooLeg|null>{
   if(code==='USD')return null
+  let older=false
   const load=async(host:string,window:string)=>{
    const url=`https://${host}.finance.yahoo.com/v8/finance/chart/USD${code}=X?interval=${interval}&range=${window}`
    const body=await json(url,{'User-Agent':'Mozilla/5.0'})
    const points=Core.parseYahoo(body),last=points[points.length-1]
    const closedAt=interval==='15m'?coveredClose(body,code,last.t):undefined
-   if(isOlder(last,closedAt))throw Error('日内行情早于已有缓存')
+   if(isOlder(last,closedAt)){older=true;throw Error('日内行情早于已有缓存')}
    return {points,closedAt}
   }
   if(!fastDay)return load('query1',range).catch(()=>load('query2',range))
@@ -161,7 +165,7 @@ async function yahoo(code:string,range:string,interval:string,fastDay:boolean,is
   const backup=load('query2','5d').catch(()=>null)
   // 先失败的一方不能终止另一方。只有胜出的数据进入后面的校验和写缓存流程。
   const leg=await Promise.race([primary,backup]) ?? await backup ?? await primary
-  if(!leg)throw Error('未取得有效的 24 小时行情')
+  if(!leg)throw Error(older?'日内行情早于已有缓存':'未取得有效的 24 小时行情')
   return leg
 }
 // 旧交叉序列缺少两边各自的时间戳，不能验证时差；单边美元序列仍可复用。
@@ -178,7 +182,11 @@ export async function intraday(params:IntradayParams,widget=false){
  if(pending)return pending
  const request=fetchIntraday(key,params,widget&&hours===24)
  pendingIntraday.set(key,request)
- try{return await request}finally{pendingIntraday.delete(key)}
+ try{
+  const data=await request
+  if(!widget&&hours===24)shareDay(base,quote,undefined,data.offline?undefined:data.value)
+  return data
+ }finally{pendingIntraday.delete(key)}
 }
 async function fetchIntraday(key:string,{base,quote,hours}:IntradayParams,fastDay:boolean){
  const range=hours===24?'2d':'7d',interval=hours===24?'15m':'30m'
@@ -218,7 +226,7 @@ export function saveWidget(input:unknown){
  if(!Storage.set(widgetKey,config))throw Error('小组件设置保存失败')
  return config
 }
-export type WidgetData={snapshot:Core.Snapshot; config:Core.WidgetConfig; source:string; date:string; rate:number; offline:boolean; records:Core.Rate[]; staleTrend:boolean}
+export type WidgetData={snapshot:Core.Snapshot; config:Core.WidgetConfig; source:string; date:string; rate:number; offline:boolean; records:Core.Rate[]; staleTrend:boolean;retryMinutes?:number}
 function widgetQuote(config:Core.WidgetConfig,source:string,snapshot:Core.Snapshot,offline:boolean):WidgetData {
  const rate=Core.convert(1,config.base,config.quote,snapshot)
  return {snapshot,config,source,date:snapshot.date,rate,offline,records:[],staleTrend:false}
@@ -242,31 +250,106 @@ export function cachedWidget(config:Core.WidgetConfig,source:string,trend:boolea
  }
  return data
 }
+// App 和桌面是独立运行环境。只交接 App 刚核验过的 24 时走势，
+// 仍从正式缓存读取并逐点比对；桌面读取不延长有效期，失败不会签发确认。
+const dayReceiptKey='widget.day.confirmed.v1'
+const dayStatusKey='widget.day.status.v1'
+const daySignature=(rows:Core.Rate[])=>JSON.stringify(rows.map(r=>[r.date,r.rate]))
+function shareDay(base:string,quote:string,source:string|undefined,rows?:Core.Rate[]){
+ try{
+  const key=intradayKey(base,quote,24)
+  if(rows&&rows.length>=2)Storage.set(dayReceiptKey,{key,source:source??readSettings().source,at:Date.now(),signature:daySignature(rows)})
+  else if(Storage.get<{key:string}>(dayReceiptKey)?.key===key)Storage.remove(dayReceiptKey)
+ }catch{/* 交接不可用不影响 App 正常取数 */}
+}
+function recentDay(config:Core.WidgetConfig,source:string){
+ try{
+  const {base,quote}=config,key=intradayKey(base,quote,24)
+  const mark=Storage.get<{key:string;source:string;at:number;signature:string}>(dayReceiptKey)
+  if(mark?.key!==key||mark.source!==source||!Number.isSafeInteger(mark.at))return
+  const age=Date.now()-mark.at
+  if(age<0||age>=20000)return
+  const value=Core.validateIntraday(store.get(key),base,quote,24)
+  if(mark.signature===daySignature(value))return {value,offline:false,warning:''}
+ }catch{/* 缺失或不一致时正常联网 */}
+}
+
+// 仅保存最后一次 24 时桌面结果的分类和时间，不保存请求内容或错误原文。
+const dayIssues=['汇率源异常','走势请求失败','走势数据不足','走势报价较旧','走势超时','汇率超时'] as const
+type DayIssue=typeof dayIssues[number]
+type DayStatus={key:string;at:number;issue:DayIssue;retryStart:number}
+function dayStatus(config:Core.WidgetConfig,source:string){
+ const key=`${source}.${config.base}.${config.quote}`
+ try{
+  const status=Storage.get<DayStatus>(dayStatusKey)
+  if(config.days===1&&status?.key===key&&dayIssues.includes(status.issue)&&Number.isSafeInteger(status.at)&&Number.isSafeInteger(status.retryStart)){
+   const age=Date.now()-status.at
+   if(age>=0&&age<86400000)return status
+  }
+ }catch{/* 状态读取失败不影响展示 */}
+}
+export function lastDayIssue(config:Core.WidgetConfig,source:string){return dayStatus(config,source)?.issue}
+function desktopResult(data:WidgetData,issue?:DayIssue):WidgetData{
+ const {config,source}=data
+ const key=`${source}.${config.base}.${config.quote}`
+ try{
+  const previous=dayStatus(config,source)
+  if(!issue){if(previous)Storage.remove(dayStatusKey);return data}
+  // 每个正常刷新周期最多提前重试一次。只调整本组件时间线，不触发 reloadAll。
+  const at=Date.now()
+  const retry=!previous||at-previous.retryStart>=config.minutes*60000
+  const retryStart=retry?at:previous.retryStart
+  // 重复重绘及同一批次的其他尺寸共用首个重试时刻，不因新一次绘制顺延。
+  const remaining=retryStart+300000-at
+  if(Storage.set(dayStatusKey,{key,at,issue,retryStart})&&remaining>0&&remaining<=300000){
+   return {...data,retryMinutes:remaining/60000}
+  }
+ }catch{/* 无法记录重试间隔时遵守原刷新周期 */}
+ return data
+}
+
 export async function widgetData(config:Core.WidgetConfig,source:string,trend:boolean,force=false,budget=8000):Promise<WidgetData>{
+ const day=trend&&config.days===1
  let quoteOnly:WidgetData|undefined, timer:ReturnType<typeof setTimeout>|undefined
+ let trendIssue:DayIssue|undefined
+ const finish=(data:WidgetData,timeout?:DayIssue)=>{
+  if(!day)return data
+  // 若旧桌面请求在 App 刷新前已经发出，迟到的失败也不能盖掉刚确认的走势。
+  // 只复用逐点相符的走势，不用它替报价源的联网状态背书。
+  if(!force&&!data.offline&&(data.staleTrend||data.records.length<2)){
+   const newer=recentDay(config,source)
+   if(newer)return desktopResult({...data,records:newer.value,staleTrend:false})
+  }
+  const issue=timeout??(data.offline?'汇率源异常':trendIssue??(data.staleTrend?'走势请求失败':data.records.length<2?'走势数据不足':undefined))
+  if(!force)return desktopResult(data,issue)
+  shareDay(config.base,config.quote,source,issue?undefined:data.records)
+  return data
+ }
  const read=async()=>{
   const {base,quote,days}=config
   // 日内走势不依赖报价日期，和报价并发读取，共用原有刷新预算。
   // 立即接住走势错误，避免在等待报价或报价失败时产生未处理的拒绝。
   const quoteRequest=latest(source,force)
+  const shared=day&&!force?recentDay(config,source):undefined
   const intradayRequest=trend&&(days===1||days===7)
-   ?intraday({base,quote,hours:days*24},true).catch(()=>null):null
+   ?(shared??intraday({base,quote,hours:days*24},true).catch(()=>null)):null
   const result=await quoteRequest
   const data=widgetQuote(config,source,result.value,result.offline)
   quoteOnly=data
   if(!trend)return data
   try{
    const series=intradayRequest?await intradayRequest:await history({base,quote,days,end:data.date})
-   if(!series)return data
+   if(!series){trendIssue='走势请求失败';return data}
+   if(series.offline)trendIssue=/早于已有缓存|收到较旧报价/.test(series.warning)?'走势报价较旧':'走势请求失败'
    return {...data,records:series.value,staleTrend:series.offline}
-  }catch{return data}
+  }catch{trendIssue='走势请求失败';return data}
  }
  try{
   const data=await Promise.race([read(),new Promise<null>(r=>{timer=setTimeout(()=>r(null),budget)})])
-  if(data)return data
+  if(data)return finish(data)
   const cache=cachedWidget(config,source,trend)
-  if(quoteOnly)return cache?.date===quoteOnly.date?{...quoteOnly,records:cache.records,staleTrend:cache.staleTrend}:quoteOnly
-  if(cache)return cache
+  if(quoteOnly)return finish(cache?.date===quoteOnly.date?{...quoteOnly,records:cache.records,staleTrend:cache.staleTrend}:quoteOnly,'走势超时')
+  if(cache)return finish(cache,'汇率超时')
   throw Error('汇率请求超时，暂无可用缓存')
  }finally{if(timer!==undefined)clearTimeout(timer)}
 }

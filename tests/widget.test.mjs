@@ -219,6 +219,7 @@ test('报价等待期间走势失败不影响金额，超时仅回退当前周�
  mode='ok';const recovered=await svc.widgetData(config,'ecb',true);assert.ok(!recovered.staleTrend&&!recovered.offline);
  mode='slow';const timeout=await svc.widgetData(config,'ecb',true,false,10);
  assert.ok(timeout.staleTrend&&!timeout.offline);assert.deepEqual(timeout.records,fresh.records);
+ assert.equal(svc.lastDayIssue(config,'ecb'),'走势超时');
 });
 test('24 时主站阻塞时提前走 15 分钟备用行情，首个有效结果胜出，迟到响应不改写缓存',async()=>{
  const store=fakeStorage(),urls=[];let release;
@@ -254,7 +255,8 @@ test('24 时：05:32 同价末点被 05:30 收盘柱确认，详情与组件均�
   const detail=await svc.intraday({base:w.base,quote:w.quote,hours:24});
   assert.equal(detail.offline,false);assert.equal(detail.warning,'');
   const fresh=await svc.widgetData(w,'ecb',true);
-  assert.ok(!fresh.staleTrend&&!fresh.offline);assert.equal(requests,3);
+  assert.ok(!fresh.staleTrend&&!fresh.offline);assert.equal(requests,2);
+  assert.equal((await svc.widgetData(w,'ecb',true,true)).staleTrend,false);assert.equal(requests,3);
   assert.deepEqual(plain(fresh.records),plain(cached.records));
   assert.equal(Date.parse(store.get(key).at(-1).date),(t+120)*1000);
  }
@@ -278,7 +280,8 @@ test('24 时：收盘前连续空柱可确认 07:59 同价缓存，详情与组�
   const clean=await api.widgetData(w,'ecb',true);assert.equal(clean.records.length,3);assert.equal(Date.parse(clean.records.at(-1).date),r.timestamp[2]*1000);
   const saved=plain(clean.records);saved.push({...saved.at(-1),date:new Date((end+32)*1000).toISOString(),rate:reverse?1/6.6713:6.6713});store.set(key,saved);
   const detail=await api.intraday(args);assert.equal(detail.warning,'');assert.equal(detail.offline,false);
-  const rendered=await api.widgetData(w,'ecb',true);assert.equal(rendered.staleTrend,false);assert.equal(requests,3);
+  const rendered=await api.widgetData(w,'ecb',true);assert.equal(rendered.staleTrend,false);assert.equal(requests,2);
+  assert.equal((await api.widgetData(w,'ecb',true,true)).staleTrend,false);assert.equal(requests,3);
   assert.deepEqual(plain(rendered.records),saved);assert.equal(store.get(key),saved);
  }
 });
@@ -316,7 +319,7 @@ test('24 时：同一末价的十进制和 Yahoo 单精度表示等价，正反�
   const matched=await svc.widgetData(w,'ecb',true);assert.equal(matched.staleTrend,false);
   assert.deepEqual(matched.records,original.records);
   price=Math.fround(6.671301); // 即使显示四位小数仍相同，实际行情已不同。
-  assert.ok((await svc.widgetData(w,'ecb',true)).staleTrend);
+  assert.ok((await svc.widgetData(w,'ecb',true,true)).staleTrend);
  }
 });
 test('24 时与 7 天并发：同日相同报价不会因先后写入误报灰点，不同报价仍保护先完成的结果',async()=>{
@@ -364,6 +367,7 @@ test('24 时旧响应会先核对备用站；两站都落后则保留较新缓�
  assert.equal(urls.length,3);assert.equal(verified.staleTrend,false);assert.deepEqual(verified.records,fresh.records);
  mode='bothOld';const fallback=await api.widgetData(config,'ecb',true);
  assert.equal(urls.length,5);assert.ok(fallback.staleTrend);assert.deepEqual(fallback.records,fresh.records);
+ assert.equal(api.lastDayIssue(config,'ecb'),'走势报价较旧');
 });
 test('小组件超时只使用经过新时差规则计算的双币交叉缓存',async()=>{
  const w={...config,base:'JPY'},store=fakeStorage({'rates.ecb.v2':fixture,'intraday.JPY.CNY.24':records.map(r=>({...r,base:'JPY'}))});
@@ -419,4 +423,82 @@ test('兼容编译：Cloudflare USD/CNY 手动刷新、组件换算与离线回�
  assert.equal(svc.cachedWidget(prefs,settings.source,true).rate,7);
  assert.equal(core.calculate('0.57-0.535'),.035);assert.equal(core.calculate('0.3-0.2-0.1'),0);
  assert.equal(core.convert(1,'USD','JPY',{rates:{USD:1e-7,JPY:1e-9}}),.01);
+});
+test('24 时：App 手刷和详情成功后，桌面跨环境复用刚验证的走势，不重复请求，强制刷新仍联网',async()=>{
+ for(const path of ['manual','detail']){
+  const store=fakeStorage(),calls=[];
+  const app=service(store,async url=>({ok:true,json:async()=>url.includes('yahoo')?yahoo:latest}));
+  if(path==='manual')await app.widgetData(config,'ecb',true,true,15000);
+  else{await app.latest();await app.intraday({base:'USD',quote:'CNY',hours:24});}
+  const desktop=service(store,async url=>{calls.push(url);if(url.includes('yahoo'))throw Error('offline');return {ok:true,json:async()=>latest}});
+  const data=await desktop.widgetData(config,'ecb',true);assert.equal(calls.length,0);assert.ok(!data.staleTrend&&!data.offline);
+  assert.deepEqual(plain(data.records),plain(store.get('intraday.USD.CNY.24')));
+  assert.ok((await desktop.widgetData(config,'ecb',true,true)).staleTrend);
+  assert.equal(calls.filter(u=>u.includes('yahoo')).length,2);
+  assert.ok((await desktop.widgetData(config,'ecb',true)).staleTrend,'本次手刷新失败不能沿用上一次成功状态');
+ }
+});
+test('24 时：短期结果不续期、不串币对和来源，时钟回拨、底层走势变化或报价失败不能冒充成功',async()=>{
+ const store=fakeStorage(),key='intraday.USD.CNY.24';let now=Date.now();
+ class Clock extends Date{static now(){return now}}
+ const make=fetch=>loadTS('service.ts',{'./core':Core,scripting:{fetch}},{Storage:store,Date:Clock,setTimeout,clearTimeout}).exports;
+ const app=make(async url=>({ok:true,json:async()=>url.includes('yahoo')?yahoo:latest}));
+ const bad=make(async url=>{throw Error('offline')});
+ const seed=async()=>{await app.widgetData(config,'ecb',true,true,15000)};
+ await seed();now+=19000;assert.equal((await bad.widgetData(config,'ecb',true)).staleTrend,false);
+ now+=1001;const expired=await bad.widgetData(config,'ecb',true);assert.ok(expired.staleTrend&&expired.offline);
+ await seed();now--;assert.ok((await bad.widgetData(config,'ecb',true)).staleTrend);now++;
+ await seed();const changed=plain(store.get(key));changed[1].rate+=.1;store.set(key,changed);assert.ok((await bad.widgetData(config,'ecb',true)).staleTrend);
+ await seed();assert.equal((await bad.widgetData({...config,days:7},'ecb',true)).records.length,0);
+ assert.equal((await bad.widgetData({...config,quote:'JPY'},'ecb',true)).records.length,0);
+ store.set(Core.SOURCE_MAP.get('boc').cache,fixture);assert.ok((await bad.widgetData(config,'boc',true)).staleTrend);
+ await seed();store.remove('rates.ecb.v2.fetchedAt');assert.ok((await bad.widgetData(config,'ecb',true)).offline);
+});
+test('24 时：收盘同价允许 Yahoo 明确标为 USD/CNY 的 CNY=X，拒绝方向不符或不明确的别名',async()=>{
+ for(const name of ['USD/CNY','CNY/USD',undefined]){
+  const body=sessionChart(),r=body.chart.result[0];Object.assign(r.meta,{symbol:'CNY=X',shortName:name,currency:'CNY',instrumentType:'CURRENCY'});
+  const cached=Core.parseYahoo(body).map(p=>({base:'USD',quote:'CNY',date:new Date(p.t).toISOString(),rate:p.v}));
+  cached.push({...cached.at(-1),date:new Date(r.meta.currentTradingPeriod.regular.end*1000).toISOString()});
+  const store=fakeStorage({'intraday.USD.CNY.24':cached});
+  const svc=service(store,async url=>({ok:true,json:async()=>url.includes('yahoo')?body:latest}));
+  const d=await svc.widgetData(config,'ecb',true);assert.equal(d.staleTrend,name!=='USD/CNY');
+ }
+});
+test('24 时：App 刷新成功后，桌面在途请求的迟到失败不能覆盖刚验证的结果',async()=>{
+ const store=fakeStorage();let release;const gate=new Promise(r=>release=r);
+ const desktop=service(store,async url=>{if(url.includes('yahoo')){await gate;throw Error('offline')}return {ok:true,json:async()=>latest}});
+ const pending=desktop.widgetData(config,'ecb',true);
+ const app=service(store,async url=>({ok:true,json:async()=>url.includes('yahoo')?yahoo:latest}));
+ const fresh=await app.widgetData(config,'ecb',true,true);release();const result=await pending;
+ assert.ok(!result.staleTrend&&!result.offline);assert.deepEqual(plain(result.records),plain(fresh.records));assert.equal(result.retryMinutes,undefined);
+});
+test('24 时：按来源和方向记录桌面异常，首次 5 分钟重试，同批次不顺延，恢复清除，其他周期不变',async()=>{
+ const store=fakeStorage();let now=Date.now(),fault='trend';class Clock extends Date{static now(){return now}}
+ const svc=loadTS('service.ts',{'./core':Core,scripting:{fetch:async url=>{
+  const chart=url.includes('yahoo');if(fault===(chart?'trend':'quote'))throw Error('offline');
+  return {ok:true,json:async()=>chart?yahoo:latest};
+ }}},{Storage:store,Date:Clock,setTimeout,clearTimeout}).exports;
+ const display=()=>svc.widgetData(config,'ecb',true);
+ const first=await display();assert.equal(first.retryMinutes,5);assert.equal(svc.lastDayIssue(config,'ecb'),'走势请求失败');
+ assert.equal(svc.lastDayIssue({...config,days:7},'ecb'),undefined);assert.equal(svc.lastDayIssue({...config,quote:'JPY'},'ecb'),undefined);assert.equal(svc.lastDayIssue(config,'boc'),undefined);
+ now+=60000;assert.equal((await display()).retryMinutes,4);now+=240000;assert.equal((await display()).retryMinutes,undefined);
+ assert.equal((await svc.widgetData({...config,days:7},'ecb',true)).retryMinutes,undefined);
+ fault='';assert.equal((await display()).retryMinutes,undefined);assert.equal(svc.lastDayIssue(config,'ecb'),undefined);
+ now+=3600000;fault='quote';assert.equal((await display()).offline,true);assert.equal(svc.lastDayIssue(config,'ecb'),'汇率源异常');
+});
+test('24 时：真实桌面渲染在走势失败时保留灰点并只调整自己的时间线，成功后恢复原间隔',async()=>{
+ const store=fakeStorage();let failed=false,globalCalls=0;
+ const svc=service(store,async url=>{if(failed&&url.includes('yahoo'))throw Error('offline');return {ok:true,json:async()=>url.includes('yahoo')?yahoo:latest}});
+ svc.saveWidget({...config,minutes:120});
+ for(const fail of [false,true,false]){
+  failed=fail;let done;const output=new Promise(r=>done=r);
+  const host=Object.fromEntries(['Button','HStack','VStack','Text','SVG','Spacer','Image','RoundedRectangle'].map(x=>[x,x]));
+  host.Widget={family:'systemMedium',displaySize:sizes.systemMedium,reloadAll(){globalCalls++},present:(view,options)=>done({view,options})};
+  const React={createElement(type,props,...children){return typeof type==='function'?type({...props,children}):{type,props,children}}};
+  loadTS('widget.tsx',{scripting:host,'./app_intents':{SwapExchangePair:s=>s,SetExchangePeriod:s=>s},'./core':Core,'./service':svc},{React});
+  const {view,options}=await output,caption=view.children[0].children[1].children.at(-1);
+  assert.deepEqual(plain(caption.children[0].props.fill),fail?{light:'#656569',dark:'#B0B0B3'}:'#ef2c73');
+  assert.equal(options.reloadPolicy.policy,'after');assert.ok(Math.abs(+options.reloadPolicy.date-Date.now()-(fail?5:120)*60000)<1500);
+  assert.equal(globalCalls,0);assert.equal(svc.readWidget().minutes,120);
+ }
 });

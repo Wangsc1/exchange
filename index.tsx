@@ -24,9 +24,12 @@ async function request(action:string,value:unknown):Promise<unknown>{
    await Host.Widget.preview({family:'systemSmall',parameters:{options:{'当前设置':'{}'},default:'当前设置'}})
    return true
   case 'widgetRefresh':{
-   const data=await Service.widgetData(Service.readWidget(),Service.readSettings().source,true,true,15000)
+   const config=Service.readWidget(),source=Service.readSettings().source
+   const previous=Service.lastDayIssue(config,source)
+   const data=await Service.widgetData(config,source,true,true,15000)
    await Host.Widget.reloadAll()
-   return data.offline?'已请求重载，汇率使用缓存':data.records.length<2?'已请求重载，暂无走势':data.staleTrend?'已请求重载，走势使用缓存':'已获取数据并请求重载'
+   const result=data.offline?'已请求重载，汇率使用缓存':data.records.length<2?'已请求重载，暂无走势':data.staleTrend?'已请求重载，走势使用缓存':'已获取数据并请求重载'
+   return previous?`上次桌面：${previous}。本次${result}`:result
   }
   case 'config':return Service.readConfig()
   case 'save':return Service.saveConfig(value)
