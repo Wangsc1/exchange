@@ -259,6 +259,41 @@ test('24 时：05:32 同价末点被 05:30 收盘柱确认，详情与组件均�
   assert.equal(Date.parse(store.get(key).at(-1).date),(t+120)*1000);
  }
 });
+test('24 时：同一末价的十进制和 Yahoo 单精度表示等价，正反向都不按显示小数位误判',async()=>{
+ const t=Date.parse('2026-12-26T05:30:00+08:00')/1000;
+ for(const reverse of [false,true]){
+  const w=reverse?{...config,base:'CNY',quote:'USD'}:config;
+  let first=true,price=6.671299934387207;
+  const svc=service(fakeStorage(),async url=>{
+   if(!url.includes('yahoo'))return {ok:true,json:async()=>latest};
+   const body=plain(yahoo),row=body.chart.result[0];row.timestamp=[t-3600,t-900,first?t+120:t];
+   row.indicators.quote[0].close[2]=first?6.6713:price;
+   return {ok:true,json:async()=>body};
+  });
+  const original=await svc.widgetData(w,'ecb',true);first=false;
+  const detail=await svc.intraday({base:w.base,quote:w.quote,hours:24});assert.equal(detail.offline,false);
+  const matched=await svc.widgetData(w,'ecb',true);assert.equal(matched.staleTrend,false);
+  assert.deepEqual(matched.records,original.records);
+  price=Math.fround(6.671301); // 即使显示四位小数仍相同，实际行情已不同。
+  assert.ok((await svc.widgetData(w,'ecb',true)).staleTrend);
+ }
+});
+test('24 时与 7 天并发：同日相同报价不会因先后写入误报灰点，不同报价仍保护先完成的结果',async()=>{
+ for(const different of [false,true]){
+  const store=fakeStorage();let release;const gate=new Promise(r=>release=r);
+  const make=held=>service(store,async url=>{
+   if(url.includes('yahoo'))return {ok:true,json:async()=>yahoo};
+   if(held)await gate;
+   const data=plain(latest);if(held&&different)data.find(r=>r.quote==='CAD').rate+=0.1;
+   return {ok:true,json:async()=>held?data.reverse():data};
+  });
+  const slow=make(true).widgetData(config,'ecb',true);
+  const fast=await make(false).widgetData({...config,days:7},'ecb',true);
+  let writes=0;const set=store.set;store.set=(key,value)=>{if(key.startsWith('rates.ecb.v2'))writes++;return set(key,value)};
+  release();const day=await slow;assert.equal(day.offline,different);assert.equal(day.staleTrend,false);
+  assert.equal(writes,0);assert.deepEqual(plain(day.snapshot),plain(fast.snapshot));
+ }
+});
 test('24 时：同段异价、跨段同价、非整刻旧点、仍在形成的采样段和断网均不冒充确认',async()=>{
  const t=Date.parse('2025-12-26T05:30:00+08:00')/1000;
  for(const [grid,oldOffset,newOffset,price] of [[t,120,0,6.81],[t,900,0,6.8],[t,120,60,6.8],[Math.floor(Date.now()/900000)*900+900,120,0,6.8],[t,120,0,null]]){

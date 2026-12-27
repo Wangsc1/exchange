@@ -50,17 +50,23 @@ async function fetchLatest(key:string,force:boolean){
  if(key==='er'&&typeof attempt==='number'&&now-attempt>=0&&now-attempt<3600000){try{return {value:Core.validateSnapshot(store.get(source.cache)),offline:true,warning:'开放端点请求限频，使用本源缓存',fetchedAt:typeof stamp==='number'?stamp:null,source:key}}catch{throw new Error('开放端点请求限频，且没有可用缓存，请稍后重试')}}
  if(key==='er')Storage.set(attemptKey,now)
  const request=async()=>{
+  let concurrentMatch=false
   const result=await Core.cached(store,source.cache,async()=>{
    try{return Core.parseSource(key,await sourceData(key,source.url))}
    catch(e){throw new Error(source.name+'：'+(e instanceof Error?e.message:'取数失败'))}
   },Core.validateSnapshot,(current,incoming)=>{
    // App 和小组件不共享内存；落盘前重新检查本源已有报价和本次请求期间的更新。
    const last=Storage.get<number>(stampKey)
-   return current.date>incoming.date || (current.date===incoming.date&&typeof last==='number'&&last!==stamp&&last>=now)
+   if(current.date!==incoming.date)return current.date>incoming.date
+   if(typeof last!=='number'||last===stamp||last<now)return false
+   // 其他组件已写入相同快照时，视为在线确认，不覆盖它的成功时间。
+   const codes=Object.keys(current.rates)
+   concurrentMatch=codes.length===Object.keys(incoming.rates).length&&codes.every(code=>current.rates[code]===incoming.rates[code])
+   return concurrentMatch?'confirmed':true
   })
   const last=Storage.get<number>(stampKey)
-  const fetchedAt=result.offline?(typeof last==='number'?last:null):Date.now()
-  if(!result.offline&&fetchedAt&&!result.warning&&!Storage.set(stampKey,fetchedAt))result.warning='成功取得时间保存失败'
+  const fetchedAt=(result.offline||concurrentMatch)?(typeof last==='number'?last:null):Date.now()
+  if(!result.offline&&!concurrentMatch&&fetchedAt&&!result.warning&&!Storage.set(stampKey,fetchedAt))result.warning='成功取得时间保存失败'
   return {...result,fetchedAt,source:key}
  }
  const pending=request()
@@ -91,12 +97,21 @@ export async function history(params:{base:string;quote:string;days:number;end:s
  return result
 }
 const quarterHour=15*60000
+// Yahoo 的历史收盘价使用单精度；实时末点可能是原十进制数。只比较同一美元腿，
+// 要求其中一个值本身就是另一值对应的 Float32，不按 UI 小数位或任意容差合并。
+function sameYahooClose(current:Core.Rate,rate:number){
+ if(rate===current.rate)return true
+ if(current.base!=='USD'&&current.quote!=='USD')return false
+ const reverse=current.quote==='USD'
+ const a=reverse?1/current.rate:current.rate,b=reverse?1/rate:rate
+ return Number.isFinite(a)&&Number.isFinite(b)&&(Math.fround(a)===b||Math.fround(b)===a)
+}
 // Yahoo 的盘中末点可带秒，收盘后同一根 15 分钟柱改用区间起点。
-// 只确认已结束、整刻起始且未舍入汇率一致的柱；跨柱、异价仍按旧数据处理。
+// 只确认已结束、整刻起始且按来源精度同价的柱；跨柱、异价仍按旧数据处理。
 function preferIntraday(current:Core.Rate,time:number,rate:number,hours:number):boolean|'confirmed'{
  const cached=Date.parse(current.date)
  if(time>=cached)return false
- if(hours===24&&time%quarterHour===0&&cached<time+quarterHour&&Date.now()>=time+quarterHour&&rate===current.rate)return 'confirmed'
+ if(hours===24&&time%quarterHour===0&&cached<time+quarterHour&&Date.now()>=time+quarterHour&&sameYahooClose(current,rate))return 'confirmed'
  return true
 }
 async function yahoo(code:string,range:string,interval:string,fastDay:boolean,isOlder:(p:Core.Point)=>boolean):Promise<Core.Point[]|null>{
