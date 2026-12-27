@@ -259,6 +259,47 @@ test('24 时：05:32 同价末点被 05:30 收盘柱确认，详情与组件均�
   assert.equal(Date.parse(store.get(key).at(-1).date),(t+120)*1000);
  }
 });
+// 已结束时段：最后有价的 15 分钟柱是 05:30，余下 9 个柱为空，截止分钟为 07:59。
+function sessionChart(){
+ const last=Date.parse('2026-12-26T05:30:00+08:00')/1000;
+ const regular={start:last-86*900,end:last+9*900+840};
+ const meta={symbol:'USDCNY=X',dataGranularity:'15m',currentTradingPeriod:{regular}};
+ const timestamp=Array.from({length:12},(_,i)=>last+(i-2)*900);
+ const close=[6.6693,6.6702,6.671299934387207,...Array(9).fill(null)];
+ return {chart:{result:[{meta,timestamp,indicators:{quote:[{close}]}}]}};
+}
+test('24 时：收盘前连续空柱可确认 07:59 同价缓存，详情与组件均不补点、不覆盖原缓存',async()=>{
+ for(const reverse of [false,true]){
+  const w=reverse?{...config,base:'CNY',quote:'USD'}:config;
+  const args={base:w.base,quote:w.quote,hours:24};
+  const body=sessionChart(),r=body.chart.result[0],end=r.meta.currentTradingPeriod.regular.end;
+  const key=`intraday.${w.base}.${w.quote}.24`,store=fakeStorage();let requests=0;
+  const api=service(store,async url=>{if(!url.includes('yahoo'))return {ok:true,json:async()=>latest};requests++;return {ok:true,json:async()=>body}});
+  const clean=await api.widgetData(w,'ecb',true);assert.equal(clean.records.length,3);assert.equal(Date.parse(clean.records.at(-1).date),r.timestamp[2]*1000);
+  const saved=plain(clean.records);saved.push({...saved.at(-1),date:new Date((end+32)*1000).toISOString(),rate:reverse?1/6.6713:6.6713});store.set(key,saved);
+  const detail=await api.intraday(args);assert.equal(detail.warning,'');assert.equal(detail.offline,false);
+  const rendered=await api.widgetData(w,'ecb',true);assert.equal(rendered.staleTrend,false);assert.equal(requests,3);
+  assert.deepEqual(plain(rendered.records),saved);assert.equal(store.get(key),saved);
+ }
+});
+test('24 时：缺柱、截断、时段不符、非空异常值、异价或非收盘末点不视为在线确认',async()=>{
+ for(const mode of ['gap','truncated','noMeta','wrongDay','badPrice','otherPrice','beforeEnd','afterEnd','wrongSymbol']){
+  const body=sessionChart(),r=body.chart.result[0],regular=r.meta.currentTradingPeriod.regular;
+  const cached=Core.parseYahoo(body).map(p=>({base:'USD',quote:'CNY',date:new Date(p.t).toISOString(),rate:p.v}));
+  const offset=mode==='beforeEnd'?-60:mode==='afterEnd'?60:0;
+  cached.push({...cached.at(-1),date:new Date((regular.end+offset)*1000).toISOString(),rate:mode==='otherPrice'?6.6714:6.6713});
+  if(mode==='gap')r.timestamp[6]+=900;
+  if(mode==='truncated'){r.timestamp.pop();r.indicators.quote[0].close.pop();}
+  if(mode==='noMeta')delete r.meta;
+  if(mode==='wrongDay')regular.start+=86400;
+  if(mode==='badPrice')r.indicators.quote[0].close[5]=0;
+  if(mode==='wrongSymbol')r.meta.symbol='USDJPY=X';
+  const store=fakeStorage({'intraday.USD.CNY.24':cached});
+  const api=service(store,async url=>({ok:true,json:async()=>url.includes('yahoo')?body:latest}));
+  const detail=await api.intraday({base:'USD',quote:'CNY',hours:24});assert.ok(detail.offline,mode);
+  const result=await api.widgetData(config,'ecb',true);assert.ok(result.staleTrend,mode);assert.deepEqual(plain(result.records),plain(cached));
+ }
+});
 test('24 时：同一末价的十进制和 Yahoo 单精度表示等价，正反向都不按显示小数位误判',async()=>{
  const t=Date.parse('2026-12-26T05:30:00+08:00')/1000;
  for(const reverse of [false,true]){

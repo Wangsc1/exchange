@@ -106,21 +106,48 @@ function sameYahooClose(current:Core.Rate,rate:number){
  const a=reverse?1/current.rate:current.rate,b=reverse?1/rate:rate
  return Number.isFinite(a)&&Number.isFinite(b)&&(Math.fround(a)===b||Math.fround(b)===a)
 }
-// Yahoo 的盘中末点可带秒，收盘后同一根 15 分钟柱改用区间起点。
-// 只确认已结束、整刻起始且按来源精度同价的柱；跨柱、异价仍按旧数据处理。
-function preferIntraday(current:Core.Rate,time:number,rate:number,hours:number):boolean|'confirmed'{
+// 过滤空柱前核对响应的覆盖范围。只认本币对已结束的交易时段，且末次
+// 有价柱到收盘之间每个 15 分钟时间戳都存在、收盘价都明确为 null。
+// 返回值只用于核对已有收盘末点，不作为价格时间，不生成任何行情点。
+function coveredClose(body:unknown,code:string,lastTime:number):number|undefined{
+ const row=(body as {chart?:{result?:Array<{
+  meta?:{symbol?:string;dataGranularity?:string;currentTradingPeriod?:{regular?:{start:number;end:number}}}
+  timestamp:number[];indicators:{quote:{close:(number|null)[]}[]}
+ }>}})?.chart?.result?.[0]
+ const meta=row?.meta,session=meta?.currentTradingPeriod?.regular
+ if(!row||!session||meta?.symbol!==`USD${code}=X`||meta.dataGranularity!=='15m')return
+ const {start,end}=session
+ if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start*1000>lastTime||end-start>86400)return
+ const close=end*1000
+ if(close<=lastTime||close+60000>Date.now()||close%60000!==0||lastTime%quarterHour!==0)return
+ const ts=row.timestamp,prices=row.indicators.quote[0].close
+ const index=ts.lastIndexOf(lastTime/1000)
+ if(index<0||index===ts.length-1)return
+ let next=lastTime+quarterHour
+ for(let i=index+1;i<ts.length;i++,next+=quarterHour){
+  if(next>=close||ts[i]!==next/1000||prices[i]!==null)return
+ }
+ if(next>=close)return close
+}
+function preferIntraday(current:Core.Rate,time:number,rate:number,hours:number,closedAt?:number):boolean|'confirmed'{
  const cached=Date.parse(current.date)
  if(time>=cached)return false
- if(hours===24&&time%quarterHour===0&&cached<time+quarterHour&&Date.now()>=time+quarterHour&&sameYahooClose(current,rate))return 'confirmed'
+ if(hours!==24||!sameYahooClose(current,rate))return true
+ // 同一根已结束的柱，或完整空柱覆盖至缓存末点所在的收盘分钟。
+ if(time%quarterHour===0&&cached<time+quarterHour&&Date.now()>=time+quarterHour)return 'confirmed'
+ if(closedAt!==undefined&&cached>=closedAt&&cached<closedAt+60000)return 'confirmed'
  return true
 }
-async function yahoo(code:string,range:string,interval:string,fastDay:boolean,isOlder:(p:Core.Point)=>boolean):Promise<Core.Point[]|null>{
+type YahooLeg={points:Core.Point[];closedAt?:number}
+async function yahoo(code:string,range:string,interval:string,fastDay:boolean,isOlder:(p:Core.Point,closedAt?:number)=>boolean):Promise<YahooLeg|null>{
   if(code==='USD')return null
   const load=async(host:string,window:string)=>{
    const url=`https://${host}.finance.yahoo.com/v8/finance/chart/USD${code}=X?interval=${interval}&range=${window}`
-   const points=Core.parseYahoo(await json(url,{'User-Agent':'Mozilla/5.0'}))
-   if(isOlder(points[points.length-1]))throw Error('日内行情早于已有缓存')
-   return points
+   const body=await json(url,{'User-Agent':'Mozilla/5.0'})
+   const points=Core.parseYahoo(body),last=points[points.length-1]
+   const closedAt=interval==='15m'?coveredClose(body,code,last.t):undefined
+   if(isOlder(last,closedAt))throw Error('日内行情早于已有缓存')
+   return {points,closedAt}
   }
   if(!fastDay)return load('query1',range).catch(()=>load('query2',range))
   // 组件默认只有 8 秒。主站慢时提前启动备用站，失败或旧数据则立即尝试。
@@ -133,9 +160,9 @@ async function yahoo(code:string,range:string,interval:string,fastDay:boolean,is
   }finally{if(timer!==undefined)clearTimeout(timer)}
   const backup=load('query2','5d').catch(()=>null)
   // 先失败的一方不能终止另一方。只有胜出的数据进入后面的校验和写缓存流程。
-  const points=await Promise.race([primary,backup]) ?? await backup ?? await primary
-  if(!points)throw Error('未取得有效的 24 小时行情')
-  return points
+  const leg=await Promise.race([primary,backup]) ?? await backup ?? await primary
+  if(!leg)throw Error('未取得有效的 24 小时行情')
+  return leg
 }
 // 旧交叉序列缺少两边各自的时间戳，不能验证时差；单边美元序列仍可复用。
 function intradayKey(base:string,quote:string,hours:number){
@@ -155,6 +182,7 @@ export async function intraday(params:IntradayParams,widget=false){
 }
 async function fetchIntraday(key:string,{base,quote,hours}:IntradayParams,fastDay:boolean){
  const range=hours===24?'2d':'7d',interval=hours===24?'15m':'30m'
+ let closedAt:number|undefined
  const result=await Core.cached(store,key,async()=>{
   // 只以请求开始前的有效缓存作比较。双腿交叉允许一侧落后一个采样间隔。
   let last:Core.Rate|undefined
@@ -164,17 +192,19 @@ async function fetchIntraday(key:string,{base,quote,hours}:IntradayParams,fastDa
     last=cached[cached.length-1]
    }catch{/* 无可用缓存时不限制首个响应 */}
   }
-  const isOlder=(p:Core.Point)=>{
+  const isOlder=(p:Core.Point,close?:number)=>{
    if(!last)return false
    if(base!=='USD'&&quote!=='USD')return p.t<Date.parse(last.date)-quarterHour
-   return preferIntraday(last,p.t,base==='USD'?p.v:1/p.v,hours)===true
+   return preferIntraday(last,p.t,base==='USD'?p.v:1/p.v,hours,close)===true
   }
   const leg=(code:string)=>yahoo(code,range,interval,fastDay,isOlder)
   const [a,b]=await Promise.all([leg(base),leg(quote)])
-  return Core.crossIntraday(base,quote,a,b,hours)
+  // 只使用胜出的单一美元直盘响应，不把一侧的收盘信息套到双腿交叉行情。
+  if(!a||!b)closedAt=(a??b)?.closedAt
+  return Core.crossIntraday(base,quote,a?.points??null,b?.points??null,hours)
  },x=>Core.validateIntraday(x,base,quote,hours),(current,incoming)=>{
   const end=incoming[incoming.length-1]
-  return preferIntraday(current[current.length-1],Date.parse(end.date),end.rate,hours)
+  return preferIntraday(current[current.length-1],Date.parse(end.date),end.rate,hours,closedAt)
  })
  if(store.get(key)!=null)recordHistoryKey(key)
  return result
