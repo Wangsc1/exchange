@@ -2,7 +2,7 @@
 const Core = (() => { const exports = {};
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.WIDGET_INTERVALS = exports.SOURCE_MAP = exports.SOURCES = exports.VERSION = exports.PERIODS = exports.NON_FIAT = exports.CURRENCY_MAP = exports.CURRENCIES = exports.DEFAULT_CODES = void 0;
+exports.WIDGET_AMOUNTS = exports.WIDGET_INTERVALS = exports.SOURCE_MAP = exports.SOURCES = exports.VERSION = exports.PERIODS = exports.NON_FIAT = exports.CURRENCY_MAP = exports.CURRENCIES = exports.DEFAULT_CODES = void 0;
 exports.flag = flag;
 exports.search = search;
 exports.validDate = validDate;
@@ -399,7 +399,7 @@ async function cached(store, key, load, validate, preferExisting) {
         }
     }
 }
-exports.VERSION = '1.5.77';
+exports.VERSION = '1.5.78';
 function parseYahoo(data) {
     const r = data?.chart?.result?.[0];
     const ts = r?.timestamp, close = r?.indicators?.quote?.[0]?.close;
@@ -693,12 +693,15 @@ function parseInforEuro(data) {
 }
 // 与主页六币、输入金额和详情周期分开存储。
 exports.WIDGET_INTERVALS = [60, 120, 180];
+exports.WIDGET_AMOUNTS = [1, 10, 100];
 function widgetConfig(value) {
     const v = value;
     if (!v || !exports.CURRENCY_MAP.has(v.base) || !exports.CURRENCY_MAP.has(v.quote) || v.base === v.quote ||
         !exports.PERIODS.some(p => p.days === v.days) || !exports.WIDGET_INTERVALS.includes(v.minutes))
-        return { base: 'USD', quote: 'CNY', days: 1, minutes: 60 };
-    return { base: v.base, quote: v.quote, days: v.days, minutes: v.minutes };
+        return { base: 'USD', quote: 'CNY', amount: 100, days: 1, minutes: 60 };
+    // 旧配置没有独立货币值；只补全此字段，不重置货币对、周期或刷新间隔。
+    const amount = exports.WIDGET_AMOUNTS.includes(v.amount) ? v.amount : 100;
+    return { base: v.base, quote: v.quote, amount, days: v.days, minutes: v.minutes };
 }
 // 详情与小组件共用限幅圆角路径，避免尖角和超出相邻报价范围的波峰。
 function smoothPath(points) {

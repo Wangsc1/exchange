@@ -600,8 +600,9 @@ function renderWidgetSettings(){
  const currencies=Core.CURRENCIES.filter(c=>!snapshot||codes.has(c.code)).map(c=>[c.code,c.code+' · '+c.name]);
  row('widgetPreview','预览桌面小组件','查看小号、中号与大号效果','M3 5H17V16H3Z M7 19H21V8','blue');
  row('widgetRefresh','立即刷新桌面小组件','同步当前汇率和走势','M20 10A8 8 0 1 0 19 16 M20 4V10H14','violet');
- row('base','基准货币',`按默认值 ${INT_FORMAT.format(settings.defaultAmount)} 换算`,'M3 12H21M15 6L21 12L15 18','blue',currencies);
+ row('base','基准货币',`按 ${w.amount} ${w.base} 换算`,'M3 12H21M15 6L21 12L15 18','blue',currencies);
  row('quote','目标货币','选择另一侧币种可互换','M21 12H3M9 6L3 12L9 18','violet',currencies);
+ row('amount','货币值','仅用于桌面小组件','M3 6H21V18H3ZM15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12M6 12H6.1M18 12H18.1','orange',Core.WIDGET_AMOUNTS.map(n=>[n,String(n)]));
  row('days','走势周期','三种尺寸同步显示','M3 18L9 10L13 14L21 5','blue',Core.PERIODS.map(p=>[p.days,p.label]));
  row('minutes','刷新间隔','实际时间由系统调度','M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 7V12L16 14','orange',Core.WIDGET_INTERVALS.map(m=>[m,m/60+' 小时']));
  $('widgetRows').replaceChildren(frag);
