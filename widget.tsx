@@ -106,7 +106,7 @@ function TimeScale({data,width}:{data:WidgetData;width:number}){
 }
 function Metrics({data,large,width}:{data:WidgetData;large:boolean;width:number}){
  const stats=data.records.length?statistics(data.records):null
- const scaled=(rate:number)=>data.money(rate*data.config.amount)
+ const scaled=(rate:number)=>data.money(rate*data.settings.defaultAmount)
  const change=stats&&data.records.length>1?stats.change:null
  const cell=(title:string,value:string,color=ink)=><VStack spacing={large?4:2} frame={{width:(width-1.5)/4}}>
   <Text font={large?11:10} foregroundStyle={gray} lineLimit={1}>{title}</Text>
@@ -170,10 +170,10 @@ async function run(){
   minutes=config.minutes
   const quote=await widgetData(config,settings.source,true)
   minutes=quote.retryMinutes??minutes
-  const {decimals}=settings
+  const {defaultAmount,decimals}=settings
   const money=new Intl.NumberFormat('en-US',{minimumFractionDigits:decimals,maximumFractionDigits:decimals}).format
-  const result=money(convert(config.amount,config.base,config.quote,quote.snapshot))
-  const data={...quote,settings,money,result,principal:config.amount.toLocaleString('en-US')}
+  const result=money(convert(defaultAmount,config.base,config.quote,quote.snapshot))
+  const data={...quote,settings,money,result,principal:defaultAmount.toLocaleString('en-US')}
   view=<Face data={data}/>
  }catch{
   view=<Text padding={{horizontal:14}} font={12} foregroundStyle={gray} lineLimit={3}>暂无可用汇率，请在换算设置中检查货币对或刷新</Text>

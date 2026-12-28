@@ -7,26 +7,13 @@ const latest=Object.entries(fixture.rates).map(([quote,rate])=>({quote,rate,base
 const yahoo={chart:{result:[{timestamp:[1700000000,1700000900,1700001800],indicators:{quote:[{close:[7,7.2,6.8]}]}}]}};
 test('小组件配置独立保存，拒绝无效值；互换按钮不会覆盖新货币对',async()=>{
  const storage=fakeStorage(),svc=service(storage,async()=>{});
- assert.deepEqual(plain(svc.readWidget()),{base:'USD',quote:'CNY',amount:100,days:1,minutes:60});
- for(const invalid of [{base:'CNY'},{quote:'ZZZ'},{days:4},{minutes:42},{amount:1000},{amount:0},{amount:'10'}])assert.throws(()=>svc.saveWidget({...config,...invalid}));
+ assert.deepEqual(plain(svc.readWidget()),{base:'USD',quote:'CNY',days:1,minutes:60});
+ for(const invalid of [{base:'CNY'},{quote:'ZZZ'},{days:4},{minutes:42}])assert.throws(()=>svc.saveWidget({...config,...invalid}));
  const host={AppIntentManager:{register:x=>x},AppIntentProtocol:{AppIntent:1},Widget:{reloadAll(){}}};
- svc.saveWidget({...config,amount:10});
  const swap=loadTS('app_intents.tsx',{scripting:host,'./service':svc}).exports.SwapExchangePair;
  await swap.perform('USD/CNY');await swap.perform('USD/CNY');
- assert.deepEqual(plain(svc.readWidget()),{...config,base:'CNY',quote:'USD',amount:10});
+ assert.deepEqual(plain(svc.readWidget()),{...config,base:'CNY',quote:'USD'});
  assert.equal(storage.get('config.v1'),null);assert.equal(storage.get('settings.v1'),null);
-});
-test('旧小组件缺失或损坏货币值时只补 100；修改后重读，主页设置不变',()=>{
- const old={base:'JPY',quote:'EUR',days:7,minutes:180};
- const settings={...plain(Core.normalizeSettings(null)),defaultAmount:10000};
- for(const row of [old,{...old,amount:1000}]){
-  const storage=fakeStorage({'widget.config.v1':row,'settings.v1':settings});
-  const svc=service(storage,async()=>{});assert.deepEqual(plain(svc.readWidget()),{...old,amount:100});
-  for(const amount of [1,10,100]){
-   svc.saveWidget({...svc.readWidget(),amount});assert.deepEqual(plain(service(storage,async()=>{}).readWidget()),{...old,amount});
-  }
-  assert.deepEqual(plain(svc.readSettings()),settings);
- }
 });
 test('六周期调用真实业务路径，报价和走势分别回退，缺报价不混源',async()=>{
  const store=fakeStorage();let offline=false;
@@ -49,13 +36,13 @@ function nodes(view,type){
  if(Array.isArray(view))return Array.from(view).flatMap(n=>nodes(n,type));
  return [...(view.type===type?[view]:[]),...nodes(view.children,type)];
 }
-async function render(family,rows,settings={},days=1,offline=false,displaySize=sizes[family],staleTrend=false,reverse=false,amount=100){
+async function render(family,rows,settings={},days=1,offline=false,displaySize=sizes[family],staleTrend=false,reverse=false){
  const host=Object.fromEntries(['Button','HStack','VStack','Text','SVG','Spacer','Image','RoundedRectangle'].map(x=>[x,x]));
  let done;const output=new Promise(r=>done=r);
  host.Widget={family,displaySize,present:(view,options)=>done({view,options})};
  const React={createElement(type,props,...children){return typeof type==='function'?type({...props,children}):{type,props,children}}};
  let requested;
- const svc={readSettings:()=>({...Core.normalizeSettings(null),...settings}),readWidget:()=>({...config,days,amount,...(reverse?{base:'CNY',quote:'USD'}:{})}),widgetData:async(w,source,trend)=>{
+ const svc={readSettings:()=>({...Core.normalizeSettings(null),...settings}),readWidget:()=>({...config,days,...(reverse?{base:'CNY',quote:'USD'}:{})}),widgetData:async(w,source,trend)=>{
   requested={days:w.days,trend};
   if(!rows)throw Error('offline');return {snapshot:fixture,config:w,source,offline,staleTrend,rate:reverse?1/7:7,date:fixture.date,records:trend?rows:[]};
  }};
@@ -138,18 +125,16 @@ test('主屏三尺寸真实 JSX：深浅色共用无端点标记的玫红曲线�
  }
 });
 
-test('三尺寸按独立货币值显示本金和换算金额，高低均值同步缩放，涨跌不变',async()=>{
- for(const family of families)for(const amount of [1,10,100]){
-  const text=await render(family,records,{defaultAmount:1000,decimals:4,symbols:false,showSource:false},1,false,sizes[family],false,false,amount);
-  const face=JSON.parse(text).children[0];
-  assert.deepEqual(nodes(face.children[1],'Text').map(t=>t.children[0]),[String(amount),(7*amount).toFixed(4)]);
+test('三尺寸按设置换算，移除单位汇率，统计与详情同口径且涨跌不随金额缩放',async()=>{
+ for(const family of ['systemSmall','systemMedium','systemLarge']){
+  const text=await render(family,records,{defaultAmount:1000,decimals:4,symbols:false,showSource:false});
+  for(const s of ['1,000','7,000.0000'])assert.ok(text.includes(s),s);
   assert.doesNotMatch(text,/欧洲央行|Yahoo|人民币 ¥/);
   if(family!=='systemSmall'){
-   assert.deepEqual(nodes(face.children[3],'Text').map(t=>t.children[0]),['最高',(7.2*amount).toFixed(4),'最低',(6.8*amount).toFixed(4),'平均',(7.025*amount).toFixed(4),'涨跌','+1.4286%']);
+   for(const s of ['最高','7,200.0000','最低','6,800.0000','平均','7,025.0000','涨跌','+1.4286%'])assert.ok(text.includes(s),s);
+   assert.equal(text.split('+1.4286%').length,2);
   }
  }
- const reverse=JSON.parse(await render('systemMedium',records,{},1,false,sizes.systemMedium,false,true,10));
- assert.deepEqual(nodes(reverse.children[0].children[1],'Text').slice(0,2).map(t=>t.children[0]),['10','1.43']);
  const one=await render('systemLarge',records.slice(0,1),{defaultAmount:1,decimals:0});
  assert.ok(one.includes('欧洲央行 ECB'));assert.doesNotMatch(await render('systemSmall',records),/人民币|¥/);assert.doesNotMatch(one,/0\.0000%/);
 });
@@ -169,7 +154,7 @@ test('周期按钮只修改独立小组件周期，保持互换方向、刷新�
  const storage=fakeStorage(),svc=service(storage,async()=>{});let reloads=0;
  const host={AppIntentManager:{register:x=>x},AppIntentProtocol:{AppIntent:1},Widget:{reloadAll(){reloads++}}};
  const action=loadTS('app_intents.tsx',{scripting:host,'./service':svc}).exports.SetExchangePeriod;
- const initial={base:'JPY',quote:'USD',amount:1,days:365,minutes:120};svc.saveWidget(initial);
+ const initial={base:'JPY',quote:'USD',days:365,minutes:120};svc.saveWidget(initial);
  for(const days of [7,30,1]){
   await action.perform(String(days));assert.deepEqual(plain(svc.readWidget()),{...initial,days});
  }
@@ -434,7 +419,7 @@ test('兼容编译：Cloudflare USD/CNY 手动刷新、组件换算与离线回�
  const prefs=svc.readWidget(),settings=svc.readSettings();
  const data=await svc.widgetData(prefs,settings.source,true,true,15000);
  assert.equal(data.rate,7);assert.equal(data.records.length,3);assert.equal(data.offline,false);
- assert.equal(core.convert(prefs.amount,prefs.base,prefs.quote,data.snapshot).toFixed(settings.decimals),'700.0000');
+ assert.equal(core.convert(settings.defaultAmount,prefs.base,prefs.quote,data.snapshot).toFixed(settings.decimals),'700.0000');
  assert.equal(svc.cachedWidget(prefs,settings.source,true).rate,7);
  assert.equal(core.calculate('0.57-0.535'),.035);assert.equal(core.calculate('0.3-0.2-0.1'),0);
  assert.equal(core.convert(1,'USD','JPY',{rates:{USD:1e-7,JPY:1e-9}}),.01);
@@ -516,4 +501,14 @@ test('24 时：真实桌面渲染在走势失败时保留灰点并只调整自�
   assert.equal(options.reloadPolicy.policy,'after');assert.ok(Math.abs(+options.reloadPolicy.date-Date.now()-(fail?5:120)*60000)<1500);
   assert.equal(globalCalls,0);assert.equal(svc.readWidget().minutes,120);
  }
+});
+
+test('从 1.5.78 升级忽略独立货币值，不改变换算偏好、货币对、周期和刷新间隔',async()=>{
+ const saved={base:'JPY',quote:'EUR',days:7,minutes:180};
+ const settings={...plain(Core.normalizeSettings(null)),defaultAmount:1000};
+ const store=fakeStorage({'widget.config.v1':{...saved,amount:10},'settings.v1':settings});
+ const svc=service(store,async()=>{});
+ assert.deepEqual(plain(svc.readWidget()),saved);assert.deepEqual(plain(svc.readSettings()),settings);
+ svc.saveWidget({...svc.readWidget(),days:30});
+ assert.deepEqual(plain(store.get('widget.config.v1')),{...saved,days:30});assert.deepEqual(store.get('settings.v1'),settings);
 });

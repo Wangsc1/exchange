@@ -308,7 +308,7 @@ export async function cached<T>(store:CacheStore,key:string,load:()=>Promise<unk
   }
   catch(e) {try{return {value:validate(store.get(key)),offline:true,warning:`连接失败，使用缓存：${e instanceof Error?e.message:'未知错误'}`}}catch{throw new Error(`无法取得数据且没有可用缓存：${e instanceof Error?e.message:'未知错误'}`)}}
 }
-export const VERSION='1.5.78'
+export const VERSION='1.5.79'
 
 // ---- 24时/7天：日内行情（Yahoo Finance 非官方图表接口），以 USD 为中间腿交叉计算 ----
 export type Point={t:number;v:number}
@@ -485,16 +485,13 @@ export function parseInforEuro(data:unknown):Snapshot {
 
 // 与主页六币、输入金额和详情周期分开存储。
 export const WIDGET_INTERVALS = [60,120,180]
-export const WIDGET_AMOUNTS = [1,10,100]
-export type WidgetConfig = {base:string;quote:string;amount:number;days:number;minutes:number}
+export type WidgetConfig = {base:string;quote:string;days:number;minutes:number}
 export function widgetConfig(value?:unknown):WidgetConfig {
  const v=value as WidgetConfig|undefined
  if(!v || !CURRENCY_MAP.has(v.base) || !CURRENCY_MAP.has(v.quote) || v.base===v.quote ||
     !PERIODS.some(p=>p.days===v.days) || !WIDGET_INTERVALS.includes(v.minutes))
-   return {base:'USD',quote:'CNY',amount:100,days:1,minutes:60}
- // 旧配置没有独立货币值；只补全此字段，不重置货币对、周期或刷新间隔。
- const amount=WIDGET_AMOUNTS.includes(v.amount)?v.amount:100
- return {base:v.base,quote:v.quote,amount,days:v.days,minutes:v.minutes}
+   return {base:'USD',quote:'CNY',days:1,minutes:60}
+ return {base:v.base,quote:v.quote,days:v.days,minutes:v.minutes}
 }
 
 // 详情与小组件共用限幅圆角路径，避免尖角和超出相邻报价范围的波峰。

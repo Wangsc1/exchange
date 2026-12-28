@@ -184,18 +184,16 @@ test('桌面小组件只在换算设置中读取，独立选币、周期、间�
   const before=a.document.getElementById('rows').textContent;
   await a.click('settings');
   const select=id=>a.document.querySelector(`#widgetRows #${id} select`);
+  assert.equal(select('amount'),null);assert.match(a.document.querySelector('#widgetRows #base small').textContent,/按默认值 100 换算/);
   assert.equal(select('days').children.length,6);assert.equal(select('minutes').children.length,3);
-  assert.equal(select('amount').getAttribute('aria-label'),'货币值');
-  assert.deepEqual(Array.from(select('amount').options,o=>o.value),['1','10','100']);assert.equal(select('amount').value,'100');
-  for(const [id,value] of [['amount','1'],['base','CNY'],['quote','JPY'],['amount','10'],['days','30'],['minutes','120']]){
+  for(const [id,value] of [['base','CNY'],['quote','JPY'],['days','30'],['minutes','120']]){
    const el=select(id);el.value=value;el.dispatchEvent(new a.window.Event('change'));await tick();
   }
-  assert.deepEqual(a.requests.filter(r=>r.action==='widgetSave').at(-1).value,{base:'CNY',quote:'JPY',amount:10,days:30,minutes:120});
-  assert.match(a.document.querySelector('#widgetRows #base small').textContent,/10 CNY/);
+  assert.deepEqual(a.requests.filter(r=>r.action==='widgetSave').at(-1).value,{base:'CNY',quote:'JPY',days:30,minutes:120});
   await a.click('widgetPreview');await a.click('widgetRefresh');
   assert.deepEqual(a.requests.slice(-3).map(r=>r.action),['widgetPreview','widgetConfig','widgetRefresh']);
   await a.pop();assert.equal(a.document.getElementById('rows').textContent,before);assert.equal(a.saves.length,0);
-  await a.click('settings');assert.equal(select('quote').value,'JPY');assert.equal(select('amount').value,'10');
+  await a.click('settings');assert.equal(select('quote').value,'JPY');
  }finally{await a.close();}
 });
 
