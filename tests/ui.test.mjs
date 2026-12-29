@@ -358,6 +358,23 @@ test('侧滑面板贴对应外沿：左滑露出右侧详情，右滑露出左�
  }finally{await a.close();}
 });
 
+test('未选中货币双向侧滑隐藏上下分割线，取消或回弹后恢复，纵向滚动不触发',async()=>{
+ const css=readFileSync(root+'web/style.css','utf8');
+ assert.match(css,/\.row\.swiping::after,\.row:has\(\+\.row\.swiping\)::after\{opacity:0;transition:none\}/);
+ assert.match(css,/\.row:not\(:last-child\)::after\{[^}]*transition:opacity 0s \.32s/);
+ const a=await boot();try{
+  const row=[...a.document.querySelectorAll('.row')].find(r=>r.previousElementSibling&&!r.previousElementSibling.classList.contains('active')&&!r.classList.contains('active')&&r.nextElementSibling);
+  const content=row.querySelector('.rowContent');Object.defineProperty(row,'clientWidth',{value:368});content.setPointerCapture=()=>{};
+  const send=(type,x,y=30)=>content.dispatchEvent(new a.window.PointerEvent(type,{clientX:x,clientY:y,pointerId:1}));
+  send('pointerdown',180);send('pointermove',195,100);assert.ok(!row.classList.contains('swiping'));send('pointerup',195,100);
+  for(const [x,end] of [[85,'pointerup'],[280,'pointercancel']]){
+   send('pointerdown',180);send('pointermove',x);assert.ok(row.classList.contains('swiping'));
+   assert.equal(a.document.querySelectorAll('.row.swiping').length,1);
+   send(end,x);assert.ok(!row.classList.contains('swiping'));assert.equal(content.style.transform,'');assert.equal(a.page,'home');
+  }
+ }finally{await a.close();}
+});
+
 test('搜索货币时键盘不触发紧凑布局；仅增加末尾滚动余量，换屏宽后按新尺寸排版',async()=>{
  const a=await boot();try{
   const w=a.window,d=a.document,panel=d.getElementById('selector');

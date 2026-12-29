@@ -2,7 +2,7 @@
 
 在 iPhone 的 **Scripting** 中输入一个金额或算式，同时查看六种货币的等值金额。常看的货币对可以放到桌面，直接切换换算方向、查看走势图。
 
-**[一键导入或更新](https://scripting.fun/import_scripts?urls=["https%3A%2F%2Fgithub.com%2FWangsc1%2Fexchange"])** · 当前版本 **1.5.82** · 无需申请 API 密钥
+**[一键导入或更新](https://scripting.fun/import_scripts?urls=["https%3A%2F%2Fgithub.com%2FWangsc1%2Fexchange"])** · 当前版本 **1.5.83** · 无需申请 API 密钥
 
 首次使用请先安装 Scripting，在 iPhone 上打开上面的链接。已安装的用户也可以在 Scripting 中长按「汇率」选择更新，保留本机设置，无需删除重装。
 

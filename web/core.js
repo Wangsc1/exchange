@@ -451,7 +451,7 @@ async function cached(store, key, load, validate, preferExisting) {
         }
     }
 }
-exports.VERSION = '1.5.82';
+exports.VERSION = '1.5.83';
 function parseYahoo(data, code, interval) {
     const r = data?.chart?.result?.[0];
     // 原始响应可能没有 meta，或将 USDCNY=X 规范化为 CNY=X。若明确给出了币对、计价币或粒度，不得与请求冲突。

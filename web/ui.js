@@ -143,6 +143,7 @@ function renderRows() {
     let startX = 0, startY = 0, startOffset = 0, offset = 0, moving = false, dragged = false;
     // 内容跟手位移；左右操作面板宽度等于已露出的宽度，因此可一直滑到底。animate=true 时使用回弹曲线。
     const setOffset = (o, animate) => {
+      row.classList.toggle('swiping', o !== 0);
       const t = animate ? '' : 'none';
       content.style.transition = t; swap.style.transition = t; info.style.transition = t;
       content.style.transform = o ? `translateX(${o}px)` : ''; swap.style.width = o > 0 ? o + 'px' : ''; info.style.width = o < 0 ? -o + 'px' : '';
