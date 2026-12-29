@@ -393,13 +393,11 @@ function renderDetail() {
   b.onclick = () => openSelector({kind:'base',back:'detail'}); q.onclick = () => openSelector({kind:'quote',back:'detail'});
   for(const [el,c] of [[b,base],[q,quote]]){el.disabled=busy||!snapshot;el.prepend(roundFlag(c));el.append(icon('down',14));}
   $('pair').append(b, element('span','→','pairArrow'), q);
-  plotted=[]; hideCursor(); $('changeBadge').hidden=true; $('unitDetail').textContent='';
+  plotted=[]; hideCursor();
   const available=!busy&&!!(snapshot?.rates[detailBase]&&snapshot.rates[detailQuote]);
   if(available){
-    const unit=Core.convert(1,detailBase,detailQuote,snapshot);
     const result=Core.convert(detailAmount,detailBase,detailQuote,snapshot);
     $('bigAmount').replaceChildren(document.createTextNode(formatted(result)),element('small',detailQuote));
-    $('unitDetail').textContent=`1 ${detailBase} = ${Core.unitRate(unit)} ${detailQuote}`;
     fitAmounts();
   }else{
     historyToken++;
@@ -429,13 +427,10 @@ async function loadHistory() {
     $('historyStatus').textContent = [result.offline ? '离线缓存' : '', result.warning || ''].filter(Boolean).join(' · ');
     chart(records, stats); $('chartDates').append(element('span', timeLabel(records[0].date)), element('span', timeLabel(records[records.length - 1].date)));
     const change=records.length<2?'—':`${stats.change>=0?'+':''}${stats.change.toFixed(4)}%`;
-    if(records.length>1){
-      const badge=$('changeBadge');badge.hidden=false;badge.textContent=change;
-      badge.className=stats.change<0?'negative':stats.change>0?'positive':'';
-    }
+    const tone=stats.change>0?'gain':stats.change<0?'loss':'flat';
     for(const [label,value,glyph] of [['最高',fixed(stats.high),'high'],['最低',fixed(stats.low),'low'],['平均',fixed(stats.average),'mean'],['涨跌',change,'pulse']]){
       const box=element('div'),title=element('label',label);title.prepend(icon(glyph,14));
-      box.append(title,element('strong',value));$('stats').append(box);
+      box.append(title,element('strong',value,glyph==='pulse'?tone:undefined));$('stats').append(box);
     }
   } catch (e) { if (token === historyToken) $('historyStatus').textContent = e.message; }
 }

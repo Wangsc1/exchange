@@ -9,7 +9,7 @@ const {Window}=await import(pathToFileURL(process.env.HAPPY_DOM_PATH||createRequ
 const tick=()=>new Promise(r=>setTimeout(r,25));
 async function boot(options={}){
  const saves=[],requests=[],replies=[];let closed=false;
- const w=new Window({settings:{enableJavaScriptEvaluation:true}});w.confirm=()=>true;
+ const w=new Window({settings:{enableJavaScriptEvaluation:true,device:{prefersColorScheme:options.theme||'light'}}});w.confirm=()=>true;
  const handle=async(action,value)=>{
   requests.push({action,value:plain(value??null)});
   if(action==='widgetConfig')return options.widget||Core.widgetConfig();
@@ -165,7 +165,7 @@ test('兼容模式刷新中进入详情：回包后同步更新现价，失败�
    d.querySelector('.swipe.right').click();await tick();
    assert.match(d.getElementById('historyStatus').textContent,/正在刷新/);
    finish();await tick();
-   assert.equal(d.getElementById('unitDetail').textContent,ok?'1 USD = 8 CNY':'');
+   assert.equal(d.getElementById('unitDetail'),null);
    assert.equal(d.getElementById('bigAmount').textContent,ok?'800.00CNY':'—');
    d.querySelectorAll('#periods button')[2].click();await tick();
    if(ok)assert.equal(a.requests.filter(r=>r.action==='history').at(-1).value.end,'2026-01-03');
@@ -267,7 +267,7 @@ test('单点保留高低均值但不虚报涨跌，两点同价才显示零涨�
  }finally{await a.close();}
 });
 
-test('主页不显示基准文字，选中状态随行切换，详情实际报价与走势分开，单点不显示涨跌徽标',async()=>{
+test('主页不显示基准文字，选中状态随行切换，详情实际报价与走势分开，涨跌只显示在底部统计',async()=>{
  const a=await boot();try{
   const d=a.document;
   assert.doesNotMatch(d.getElementById('rows').textContent,/基准/);
@@ -279,14 +279,34 @@ test('主页不显示基准文字，选中状态随行切换，详情实际报�
   assert.equal(d.querySelector('.row.active .code').textContent,'USD');
   assert.equal(d.querySelector('.row.active .flag').dataset.country,'US');
   d.querySelector('.swipe.right').click();await tick();
-  assert.equal(d.getElementById('unitDetail').textContent,'1 USD = 7 CNY');
+  assert.deepEqual([...d.querySelector('.market').children].map(el=>el.id),['pair','bigAmount']);
   assert.equal(d.getElementById('bigAmount').textContent,'700.00CNY');
-  assert.equal(d.getElementById('changeBadge').textContent,'+50.0000%');
+  assert.equal(d.getElementById('changeBadge'),null);
+  assert.equal(d.querySelector('#stats>div:last-child strong').textContent,'+50.0000%');
   assert.equal(d.querySelectorAll('#stats .glyph').length,4);
   d.querySelectorAll('#periods button')[2].click();await tick();
-  assert.ok(d.getElementById('changeBadge').hidden);
+  assert.doesNotMatch(d.querySelector('.market').textContent,/%/);
   assert.equal(d.querySelector('#stats>div:last-child strong').textContent,'—');
  }finally{await a.close();}
+});
+test('详情只显示一处涨跌：深浅色涨红跌绿、持平及单点灰色，不影响其他统计',async()=>{
+ for(const [theme,colors] of [['light',['#ce345e','#138348','#656569']],['dark',['#ff81a2','#47d987','#b0b0b3']]]){
+  let end=1.003055;
+  const a=await boot({theme,intraday:({base,quote})=>[1,end].map((rate,i)=>({date:`2026-01-02T0${i}:00:00.000Z`,base,quote,rate}))});
+  try{
+   const d=a.document;d.querySelector('style').textContent=readFileSync(root+'web/style.css','utf8');
+   d.querySelector('.swipe.right').click();await tick();
+   for(const [index,rate,text,color] of [[0,1.003055,'+0.3055%',colors[0]],[1,.99,'-1.0000%',colors[1]],[0,1,'+0.0000%',colors[2]],[2,1,'—',colors[2]]]){
+    end=rate;d.querySelectorAll('#periods button')[index].click();await tick();
+    const values=[...d.querySelectorAll('#stats strong')];assert.equal(values.length,4);
+    assert.equal(values[3].textContent,text);assert.equal(a.window.getComputedStyle(values[3]).color.toLowerCase(),color);
+    assert.ok(values.slice(0,3).every(v=>!v.className));
+    assert.equal(d.querySelector('.quoteLine'),null);
+    assert.equal(d.getElementById('bigAmount').textContent,'700.00CNY');
+    assert.doesNotMatch(d.querySelector('.market').textContent,/%/);
+   }
+  }finally{await a.close();}
+ }
 });
 test('滑查不等间距走势按最近实际时间取点，切换周期后清除浮标',async()=>{
  const a=await boot({intraday:({base,quote})=>[0,1,20].map((h,i)=>({base,quote,date:`2026-01-02T${String(h).padStart(2,'0')}:00:00.000Z`,rate:2+i}))});
