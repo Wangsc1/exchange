@@ -195,7 +195,7 @@ test('极小非零金额在换算、详情、统计和滑查中显示界限；�
   key(a,'-');key(a,'1');assert.equal(usd(),'>-0.01');assert.equal(d.querySelector('.active .amount').textContent,'0-1');
   d.querySelector('.row.active .swipe.right').click();await tick();
   assert.equal(d.getElementById('bigAmount').textContent,'<0.01USD');
-  assert.deepEqual([...d.querySelectorAll('#stats strong')].map(e=>e.textContent),['<0.01','<0.01','<0.01','+0.0000%']);
+  assert.deepEqual([...d.querySelectorAll('#stats strong')].map(e=>e.textContent),['<0.01','<0.01','<0.01','+0.00%']);
   d.getElementById('chart').getBoundingClientRect=()=>({left:0,width:360});
   d.getElementById('plot').dispatchEvent(new a.window.PointerEvent('pointermove',{clientX:12}));
   assert.match(d.getElementById('cursor').textContent,/<0\.01$/);
@@ -262,7 +262,7 @@ test('单点保留高低均值但不虚报涨跌，两点同价才显示零涨�
  try{
   a.document.querySelector('.swipe.right').click();await tick();
   const values=()=>[...a.document.querySelectorAll('#stats strong')].map(e=>e.textContent);
-  assert.equal(values()[3],'+0.0000%');a.document.querySelectorAll('#periods button')[2].click();await tick();
+  assert.equal(values()[3],'+0.00%');a.document.querySelectorAll('#periods button')[2].click();await tick();
   assert.deepEqual(values(),['700.00','700.00','700.00','—']);
  }finally{await a.close();}
 });
@@ -282,12 +282,25 @@ test('主页不显示基准文字，选中状态随行切换，详情实际报�
   assert.deepEqual([...d.querySelector('.market').children].map(el=>el.id),['pair','bigAmount']);
   assert.equal(d.getElementById('bigAmount').textContent,'700.00CNY');
   assert.equal(d.getElementById('changeBadge'),null);
-  assert.equal(d.querySelector('#stats>div:last-child strong').textContent,'+50.0000%');
-  assert.equal(d.querySelectorAll('#stats .glyph').length,4);
+  assert.equal(d.querySelector('#stats>div:last-child strong').textContent,'+50.00%');
+  assert.equal(d.querySelectorAll('#stats svg').length,0);
+  assert.deepEqual([...d.querySelectorAll('#stats label')].map(e=>e.textContent),['最高','最低','平均','涨跌']);
   d.querySelectorAll('#periods button')[2].click();await tick();
   assert.doesNotMatch(d.querySelector('.market').textContent,/%/);
   assert.equal(d.querySelector('#stats>div:last-child strong').textContent,'—');
  }finally{await a.close();}
+});
+test('详情涨跌百分比随金额小数位设置，百分比不随本金缩放',async()=>{
+ for(const [decimals,positive,negative] of [[0,'+2%','-2%'],[2,'+1.68%','-1.68%'],[4,'+1.6789%','-1.6789%']]){
+  const settings={...plain(Core.normalizeSettings(null)),defaultAmount:10,decimals};
+  const a=await boot({settings,intraday:({base,quote,hours})=>[1,hours===24?1.016789:.983211].map((rate,i)=>({base,quote,rate,date:`2026-01-02T0${i}:00:00.000Z`}))});
+  try{
+   const d=a.document;d.querySelector('.swipe.right').click();await tick();
+   assert.equal(d.querySelector('#stats>div:last-child strong').textContent,positive);
+   d.querySelectorAll('#periods button')[1].click();await tick();
+   assert.equal(d.querySelector('#stats>div:last-child strong').textContent,negative);
+  }finally{await a.close();}
+ }
 });
 test('详情只显示一处涨跌：深浅色涨红跌绿、持平及单点灰色，不影响其他统计',async()=>{
  for(const [theme,colors] of [['light',['#ce345e','#138348','#656569']],['dark',['#ff81a2','#47d987','#b0b0b3']]]){
@@ -296,8 +309,13 @@ test('详情只显示一处涨跌：深浅色涨红跌绿、持平及单点灰�
   try{
    const d=a.document;d.querySelector('style').textContent=readFileSync(root+'web/style.css','utf8');
    d.querySelector('.swipe.right').click();await tick();
-   for(const [index,rate,text,color] of [[0,1.003055,'+0.3055%',colors[0]],[1,.99,'-1.0000%',colors[1]],[0,1,'+0.0000%',colors[2]],[2,1,'—',colors[2]]]){
+   for(const [index,rate,text,color] of [[0,1.003055,'+0.31%',colors[0]],[1,.99,'-1.00%',colors[1]],[0,1,'+0.00%',colors[2]],[2,1,'—',colors[2]]]){
     end=rate;d.querySelectorAll('#periods button')[index].click();await tick();
+    const selected=d.querySelector('#periods button.active');
+    assert.equal(selected,d.querySelectorAll('#periods button')[index]);
+    const style=a.window.getComputedStyle(selected);
+    assert.equal(style.color.toLowerCase(),theme==='dark'?'#ff81a2':'#c51d5b');
+    assert.equal(style.backgroundColor.toLowerCase(),theme==='dark'?'#303032':'#f5f5f7');
     const values=[...d.querySelectorAll('#stats strong')];assert.equal(values.length,4);
     assert.equal(values[3].textContent,text);assert.equal(a.window.getComputedStyle(values[3]).color.toLowerCase(),color);
     assert.ok(values.slice(0,3).every(v=>!v.className));

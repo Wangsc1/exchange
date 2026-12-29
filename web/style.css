@@ -68,20 +68,20 @@ h1{font-size:17px;font-weight:650;margin:0}
 .pairArrow{font-size:19px;color:var(--muted)}
 #bigAmount{font-size:42px;font-weight:750;line-height:1.2;letter-spacing:-.04em;padding-top:15px;white-space:nowrap;overflow-x:auto}
 #bigAmount small{font-size:16px;letter-spacing:0;margin-left:8px;font-weight:600;color:var(--muted)}
-/* 与桌面小组件的涨跌数值同色，不改变曲线或图标。 */
+/* 涨跌数值与周期选中色跟随桌面小组件。 */
 #stats strong.gain{color:#ce345e}
 #stats strong.loss{color:#138348}
 #stats strong.flat{color:#656569}
 .graphBox{margin:14px 0;padding:15px 12px}
 #periods{display:flex;border-radius:50px;gap:2px;background:var(--bg);padding:3px}
 #periods button{flex:1;font-size:12px;color:var(--muted);border-radius:40px;padding:8px 0;font-weight:600;white-space:nowrap}
-#periods button.active{background:var(--card-hi);color:var(--accent);font-weight:750;box-shadow:0 2px 6px var(--ring)}
+#periods button.active{background:#f5f5f7;color:#c51d5b;font-weight:750;box-shadow:0 2px 6px var(--ring)}
 @media(prefers-color-scheme:dark){
   .pair button{background:var(--card-hi)}
   #stats strong.gain{color:#ff81a2}
   #stats strong.loss{color:#47d987}
   #stats strong.flat{color:#b0b0b3}
-  #periods button.active{background:var(--sel)}
+  #periods button.active{background:#303032;color:#ff81a2}
   .name{color:var(--muted)}
 }
 #historyStatus{margin:10px 6px 0;text-align:center}
@@ -96,8 +96,7 @@ h1{font-size:17px;font-weight:650;margin:0}
 #chartDates{display:flex;justify-content:space-between;font-size:11px;padding:6px 7px 0}
 #stats{display:grid;grid-template-columns:repeat(2,1fr);padding:0 0 max(12px,env(safe-area-inset-bottom));gap:12px}
 #stats>div{border-radius:19px;padding:14px 16px;min-width:0}
-#stats label{display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:12px;font-weight:550;color:var(--muted)}
-#stats label svg{color:var(--accent)}
+#stats label{display:block;margin-bottom:6px;font-size:12px;font-weight:550;color:var(--muted)}
 #stats strong{font-size:21px;font-weight:750;letter-spacing:-.025em;overflow-wrap:anywhere}
 
 /* 货币选择页 */

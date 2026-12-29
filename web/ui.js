@@ -90,10 +90,6 @@ const iconPaths = {
   coins: 'M3 9a6 6 0 1 0 12 0A6 6 0 1 0 3 9M9 18A6 6 0 1 0 18 9',
   decimal: 'M3 17h.1M7 10a2.5 2.5 0 1 1 5 0v5a2.5 2.5 0 1 1-5 0zM16 10a2.5 2.5 0 1 1 5 0v5a2.5 2.5 0 1 1-5 0z',
   down: 'M6 9l6 6 6-6',
-  high: 'M5 18 18 5m-9 0h9v9',
-  low: 'M5 6l13 13m-9 0h9v-9',
-  mean: 'M3 9h18M3 15h18',
-  pulse: 'M2 13h5l4-8 4 14 3-6h4',
   delete: 'M3 12l6-7h11q2 0 2 2v10q0 2-2 2H9z M12 9l6 6m-6 0 6-6',
 };
 function icon(name, size = 18) {
@@ -426,11 +422,11 @@ async function loadHistory() {
     const stats = Core.statistics(records), scale = detailAmount, fixed = v => formatted(v * scale);
     $('historyStatus').textContent = [result.offline ? '离线缓存' : '', result.warning || ''].filter(Boolean).join(' · ');
     chart(records, stats); $('chartDates').append(element('span', timeLabel(records[0].date)), element('span', timeLabel(records[records.length - 1].date)));
-    const change=records.length<2?'—':`${stats.change>=0?'+':''}${stats.change.toFixed(4)}%`;
+    const change=records.length<2?'—':`${stats.change>=0?'+':''}${decimalFormat(settings.decimals).format(stats.change)}%`;
     const tone=stats.change>0?'gain':stats.change<0?'loss':'flat';
-    for(const [label,value,glyph] of [['最高',fixed(stats.high),'high'],['最低',fixed(stats.low),'low'],['平均',fixed(stats.average),'mean'],['涨跌',change,'pulse']]){
-      const box=element('div'),title=element('label',label);title.prepend(icon(glyph,14));
-      box.append(title,element('strong',value,glyph==='pulse'?tone:undefined));$('stats').append(box);
+    for(const [label,value,color] of [['最高',fixed(stats.high)],['最低',fixed(stats.low)],['平均',fixed(stats.average)],['涨跌',change,tone]]){
+      const box=element('div');
+      box.append(element('label',label),element('strong',value,color));$('stats').append(box);
     }
   } catch (e) { if (token === historyToken) $('historyStatus').textContent = e.message; }
 }
