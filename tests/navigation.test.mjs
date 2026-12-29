@@ -167,8 +167,12 @@ test('非基准换币后可继续未完成算式，再选当前基准也不结�
 test('启动读取失败时不能把占位配置保存为用户配置',async()=>{
  let fail;const config=new Promise((_,reject)=>fail=reject);const a=await boot({config});
  try{
+  a.document.querySelector('style').textContent=readFileSync(root+'web/style.css','utf8');
   fail(Error('读取失败'));await tick();key(a,'5');await a.click('clear');a.window.__exchangeOpenSettings();await tick();
-  assert.equal(a.saves.length,0);assert.equal(a.page,'home');assert.match(a.document.getElementById('source').textContent,/配置读取失败/);
+  assert.equal(a.saves.length,0);assert.equal(a.page,'home');
+  const message=a.document.querySelector('#source .warning');assert.match(message.textContent,/配置读取失败，请重新打开汇率/);
+  assert.ok(parseFloat(a.window.getComputedStyle(message).fontSize)>0,'提示不能继承来源容器的 0px 字号');
+  assert.equal(a.document.querySelector('#source').classList.contains('hidden'),false);
  }finally{await a.close();}
 });
 
@@ -196,6 +200,45 @@ test('审查：默认值迟到不覆盖新按键，重选相同默认值不重�
   assert.equal(a.document.getElementById('expression').textContent,'7+8 CNY');assert.equal(a.saves.filter(x=>x.codes).at(-1).amount,15);
   key(a,'+');await a.click('settings');await a.click('setting-defaultAmount');a.document.querySelectorAll('#choiceRows button')[3].click();await tick();await a.pop();
   assert.equal(a.document.getElementById('expression').textContent,'7+8+ CNY');await a.click('clear');assert.equal(a.document.getElementById('expression').textContent,'1000 CNY');
+ }finally{release();await a.close();}
+});
+test('原生换基准或改默认值：保存已完成、网页尚未收到回包就系统返回，金额和表达式同步',async()=>{
+ for(const row of [true,false]){
+  const a=await boot();try{
+   if(row){a.document.querySelector('.row.active .swipe.left').click();await waitPage(a,'selector','.currency');}
+   else{key(a,'7');await a.click('settings');await a.click('setting-defaultAmount');}
+   const child=a.window,reply=child.__exchangeReply;let held;
+   child.__exchangeReply=m=>{if(m.id>0)held=m;else reply(m);};
+   if(row)await choose(a,'JPY');else a.document.querySelectorAll('#choiceRows button')[3].click();
+   await until(()=>held,'保存已完成，暂缓网页回包');assert.equal(held.ok,true);
+   const saved=a.saves.filter(s=>s.codes).at(-1);
+   const expected=row?Core.convert(100,'CNY','JPY',fixture):1000;
+   const text=row?'1904.7619047619':'1000';
+   assert.equal(saved.amount,expected);assert.equal(a.session.state.expr,text);
+   await a.pop();if(!row)await a.pop();
+   assert.equal(a.page,'home');assert.equal(a.session.state.config.amount,expected);
+   assert.equal(a.document.querySelector('.row.active .amount').textContent,text);
+   assert.equal(a.document.querySelector('.row.active .code').textContent,row?'JPY':'CNY');
+   assert.equal(a.document.querySelector('#rows').classList.contains('edited'),false);
+   if(row){key(a,'+');key(a,'1');await a.click('equals');assert.equal(a.saves.at(-1).amount,Core.calculate(text+'+1'));}
+   else{assert.equal(a.session.state.settings.defaultAmount,1000);key(a,'2');await tick();assert.equal(a.saves.at(-1).amount,2);}
+  }finally{await a.close();}
+ }
+});
+test('原生刷新中进入详情，失败后仍保留错误提示且切换周期不会使用旧行情',async()=>{
+ const a=await boot();let release;const delay=new Promise(r=>release=r);
+ try{
+  const req=a.session.adapter.request;
+  a.session.adapter.request=async(act,value)=>{if(act==='latest'){await delay;throw Error('刷新失败且没有缓存');}return req(act,value);};
+  const w=a.window,now=w.Date.now;
+  try{w.Date.now=()=>now()+30000;Object.defineProperty(w.document,'visibilityState',{value:'visible',configurable:true});w.document.dispatchEvent(new w.Event('visibilitychange'));}finally{w.Date.now=now;}
+  assert.equal(a.session.state.needsRefresh,true);
+  a.document.querySelector('.swipe.right').click();await waitPage(a,'detail','#pair button');
+  const status=()=>a.document.getElementById('historyStatus').textContent;
+  assert.match(status(),/正在刷新/);release();await until(()=>status().includes('刷新失败'),'详情报价错误');
+  a.document.querySelectorAll('#periods button')[2].click();await tick();
+  assert.match(status(),/没有缓存/);assert.equal(a.document.getElementById('bigAmount').textContent,'—');
+  assert.equal(a.requests.some(r=>['history','intraday'].includes(r.action)),false);
  }finally{release();await a.close();}
 });
 test('审查：换币保存失败不提交新列表，可在当前页重试成功',async()=>{

@@ -10,3 +10,18 @@ test('更新实现彻底删除且版本三处同步',()=>{assert.equal(existsSyn
 
 test('开放端点失败也遵守一小时限频，不串用缓存',async()=>{let n=0;const store=fakeStorage();const svc=service(store,async()=>{n++;return {ok:false,status:429}});await assert.rejects(svc.latest('er'),/没有可用缓存/);await assert.rejects(svc.latest('er'),/限频/);assert.equal(n,1);});
 test('旧0-8小数位读取保存兼容，默认仍2',()=>{assert.equal(C.normalizeSettings(null).decimals,2);for(let decimals=0;decimals<=8;decimals++){const value={...plain(C.normalizeSettings(null)),decimals};const svc=service(fakeStorage({'settings.v1':value}),async()=>{});assert.equal(svc.readSettings().decimals,decimals);assert.equal(svc.saveSettings(value).decimals,decimals);}});
+
+test('Frankfurter 混合日期只取最新日，不用旧报价补齐缺失的默认或可选币种',()=>{
+ const old=raws.ecb.map(row=>({...row,date:'2025-12-31',rate:row.quote==='USD'?1.5:row.rate}));
+ const current=raws.ecb.filter(row=>row.quote!=='CHF');
+ const mixed=[...old.slice(0,3),...current,...old.slice(3),{...current[0],quote:'XAU'}];
+ for(const key of ['ecb','boc','bdi','nbp','cbkkw','lb','nbu','boe','amcm','mas']){
+  const snapshot=C.parseSource(key,mixed);
+  assert.equal(snapshot.date,fixture.date);
+  assert.equal(snapshot.rates.USD,fixture.rates.USD);
+  assert.equal(snapshot.rates.CHF,undefined);
+  assert.equal(snapshot.rates.XAU,undefined);
+  const missing=mixed.filter(row=>row.date!==fixture.date||row.quote!=='USD');
+  assert.throws(()=>C.parseSource(key,missing),/缺少默认币种/);
+ }
+});

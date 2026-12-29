@@ -54,7 +54,7 @@ if(ecb){
 }
 // Yahoo 为非官方接口，真实端点失败只报告，不合成行情。
 for(const [hours,range,interval] of [[24,'2d','15m'],[168,'7d','30m']])await verify('Yahoo '+hours,async()=>{
- const load=async code=>Core.parseYahoo(await get(`https://query1.finance.yahoo.com/v8/finance/chart/USD${code}=X?interval=${interval}&range=${range}`));
+ const load=async code=>Core.parseYahoo(await get(`https://query1.finance.yahoo.com/v8/finance/chart/USD${code}=X?interval=${interval}&range=${range}`),code,interval);
  const [a,b]=await Promise.all([load('CNY'),load('AUD')]);const records=Core.crossIntraday('CNY','AUD',a,b,hours);assert.ok(records.length>1);
  console.log('Yahoo 日内',JSON.stringify({hours,count:records.length,last:records.at(-1)}));
 });

@@ -152,6 +152,55 @@ test('离线状态切到无缓存失败源不残留离线缓存字样，同源�
  }finally{await b.close();}
 });
 
+test('兼容模式刷新中进入详情：回包后同步更新现价，失败则清空旧报价并保留错误提示',async()=>{
+ for(const ok of [true,false]){
+  const a=await boot();try{
+   const w=a.window,d=a.document,handler=w.webkit.messageHandlers.exchange,post=handler.postMessage;let finish;
+   handler.postMessage=m=>{
+    if(m.action!=='latest')return post(m);
+    finish=()=>w.__exchangeReply({id:m.id,ok,value:{value:{date:'2026-01-03',rates:{...fixture.rates,CNY:9.6}}},error:'刷新失败且没有缓存'});
+   };
+   const now=w.Date.now;
+   try{w.Date.now=()=>now()+30000;Object.defineProperty(d,'visibilityState',{value:'visible',configurable:true});d.dispatchEvent(new w.Event('visibilitychange'));}finally{w.Date.now=now;}
+   d.querySelector('.swipe.right').click();await tick();
+   assert.match(d.getElementById('historyStatus').textContent,/正在刷新/);
+   finish();await tick();
+   assert.equal(d.getElementById('unitDetail').textContent,ok?'1 USD = 8 CNY':'');
+   assert.equal(d.getElementById('bigAmount').textContent,ok?'800.00CNY':'—');
+   d.querySelectorAll('#periods button')[2].click();await tick();
+   if(ok)assert.equal(a.requests.filter(r=>r.action==='history').at(-1).value.end,'2026-01-03');
+   else{assert.match(d.getElementById('historyStatus').textContent,/没有缓存/);assert.equal(d.getElementById('chart').childElementCount,0);}
+  }finally{await a.close();}
+ }
+});
+test('基准换币不按错误算式之前的有效金额结算；其他行仍可更换且保留算式',async()=>{
+ for(const keys of ['1÷0','1÷0.1⌫⌫']){
+  const a=await boot();try{
+   for(const k of keys)key(a,k);await a.click('equals');
+   const d=a.document,count=a.saves.length;
+   assert.match(d.getElementById('toast').textContent,/不能除以零/);
+   d.querySelector('.row.active .swipe.left').click();choose(a,'JPY');await tick();
+   assert.equal(a.page,'selector');assert.equal(a.saves.length,count);assert.match(d.getElementById('toast').textContent,/不能除以零/);
+   await a.pop();assert.equal(d.getElementById('expression').textContent,'1÷0 CNY');
+   d.querySelector('.swipe.left').click();choose(a,'JPY');await tick();
+   assert.equal(a.page,'home');assert.equal(a.saves.at(-1).codes[0],'JPY');assert.equal(d.getElementById('expression').textContent,'1÷0 CNY');
+  }finally{await a.close();}
+ }
+});
+test('极小非零金额在换算、详情、统计和滑查中显示界限；真零及输入保持原样',async()=>{
+ const a=await boot({snapshot:{...fixture,rates:{...fixture.rates,USD:0.0000084}},intraday:({base,quote})=>['00','01'].map(h=>({date:`2026-01-02T${h}:00:00.000Z`,base,quote,rate:0.000001}))});
+ try{
+  const d=a.document,usd=()=>d.querySelector('.amount').textContent;
+  assert.equal(usd(),'<0.01');key(a,'0');assert.equal(usd(),'0.00');
+  key(a,'-');key(a,'1');assert.equal(usd(),'>-0.01');assert.equal(d.querySelector('.active .amount').textContent,'0-1');
+  d.querySelector('.row.active .swipe.right').click();await tick();
+  assert.equal(d.getElementById('bigAmount').textContent,'<0.01USD');
+  assert.deepEqual([...d.querySelectorAll('#stats strong')].map(e=>e.textContent),['<0.01','<0.01','<0.01','+0.0000%']);
+  d.getElementById('chart').getBoundingClientRect=()=>({left:0,width:360});
+  d.getElementById('plot').dispatchEvent(new a.window.PointerEvent('pointermove',{clientX:12}));
+  assert.match(d.getElementById('cursor').textContent,/<0\.01$/);
+ }finally{await a.close();}
+});
 test('币种索引以非吸顶锚点跳转，点击和拖动使用实际字母区域',async()=>{
  const a=await boot();
  try{
@@ -209,7 +258,7 @@ test('灰显金额仅可退掉追加的运算符，下一位数字仍替换默�
  }finally{await a.close();}
 });
 test('单点保留高低均值但不虚报涨跌，两点同价才显示零涨跌',async()=>{
- const a=await boot({intraday:({base,quote})=>['00','01'].map(h=>({date:`2026-01-02T${h}:00:00Z`,base,quote,rate:2}))});
+ const a=await boot({intraday:({base,quote})=>['00','01'].map(h=>({date:`2026-01-02T${h}:00:00.000Z`,base,quote,rate:2}))});
  try{
   a.document.querySelector('.swipe.right').click();await tick();
   const values=()=>[...a.document.querySelectorAll('#stats strong')].map(e=>e.textContent);
@@ -240,7 +289,7 @@ test('主页不显示基准文字，选中状态随行切换，详情实际报�
  }finally{await a.close();}
 });
 test('滑查不等间距走势按最近实际时间取点，切换周期后清除浮标',async()=>{
- const a=await boot({intraday:({base,quote})=>[0,1,20].map((h,i)=>({base,quote,date:`2026-01-02T${String(h).padStart(2,'0')}:00:00Z`,rate:2+i}))});
+ const a=await boot({intraday:({base,quote})=>[0,1,20].map((h,i)=>({base,quote,date:`2026-01-02T${String(h).padStart(2,'0')}:00:00.000Z`,rate:2+i}))});
  try{
   const d=a.document;d.querySelector('.swipe.right').click();await tick();
   d.getElementById('chart').getBoundingClientRect=()=>({left:0,width:360});

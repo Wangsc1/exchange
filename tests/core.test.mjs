@@ -25,7 +25,7 @@ test('休市日起点携带的区间外实值不冒充周期内记录',()=>{cons
 
 test('原生桥回传的配置字段顺序不同也能保存',()=>{const storage=fakeStorage();const svc=service(storage,async()=>({ok:true}));const saved=svc.saveConfig({amount:14.285714285714286,base:'USD',codes:['USD','CNY','CAD','EUR','GBP','AUD']});assert.equal(saved.base,'USD');assert.equal(storage.get('config.v1').amount,14.285714285714286);assert.throws(()=>svc.saveConfig({amount:1,base:'USD',codes:['USD']}),/配置格式不正确/);});
 
-test('日内行情解析、美元中间腿交叉及24小时截取',()=>{const H=3600000,mk=(n,f)=>({chart:{result:[{timestamp:Array.from({length:n},(_,i)=>1700000000+i*1800),indicators:{quote:[{close:Array.from({length:n},(_,i)=>i===2?null:f(i))}]}}]}});const a=C.parseYahoo(mk(100,i=>7+i/100)),b=C.parseYahoo(mk(100,i=>.8));assert.equal(a.length,99);assert.throws(()=>C.parseYahoo({}),/格式异常/);assert.throws(()=>C.parseYahoo(mk(2,()=>0)),/不足/);const cny=C.crossIntraday('CNY','USD',a,null,24);assert.ok(Math.abs(cny[0].rate-1/a.find(p=>p.t>=Date.parse(cny[0].date)||true).v)<1);assert.ok(Date.parse(cny.at(-1).date)-Date.parse(cny[0].date)<=24*H);const eurGbp=C.crossIntraday('EUR','GBP',b,a,24);assert.ok(Math.abs(eurGbp.at(-1).rate-a.at(-1).v/.8)<1e-9);assert.equal(C.validateIntraday(cny,'CNY','USD',24).length,cny.length);assert.throws(()=>C.validateIntraday(cny,'USD','CNY',24),/损坏/);});
+test('日内行情解析、美元中间腿交叉及24小时截取',()=>{const H=3600000,mk=(n,f)=>({chart:{result:[{timestamp:Array.from({length:n},(_,i)=>1700000000+i*1800),indicators:{quote:[{close:Array.from({length:n},(_,i)=>i===2?null:f(i))}]}}]}});const a=C.parseYahoo(mk(100,i=>7+i/100)),b=C.parseYahoo(mk(100,i=>.8));assert.equal(a.length,99);assert.throws(()=>C.parseYahoo({}),/格式异常/);assert.throws(()=>C.parseYahoo(mk(2,()=>0)),/不足/);const cny=C.crossIntraday('CNY','USD',a,null,24);const start=a.at(-1).t-24*H;assert.equal(Date.parse(cny[0].date),start);assert.equal(cny[0].rate,1/a.find(p=>p.t===start).v);assert.equal(Date.parse(cny.at(-1).date),a.at(-1).t);assert.equal(cny.length,49);const eurGbp=C.crossIntraday('EUR','GBP',b,a,24);assert.ok(Math.abs(eurGbp.at(-1).rate-a.at(-1).v/.8)<1e-9);assert.equal(C.validateIntraday(cny,'CNY','USD',24).length,cny.length);assert.throws(()=>C.validateIntraday(cny,'USD','CNY',24),/损坏/);});
 test('service日内行情走真实请求路径、缓存失败回退',async()=>{const body={chart:{result:[{timestamp:[1700000000,1700001800,1700003600],indicators:{quote:[{close:[7.1,7.2,7.0]}]}}]}};const urls=[];const storage=fakeStorage();let fail=false;const svc=service(storage,async u=>{urls.push(u);if(fail)return {ok:false,status:429};return {ok:true,json:async()=>body}});const r=await svc.intraday({base:'CNY',quote:'USD',hours:24});assert.ok(urls.every(u=>u.includes('USDCNY=X')&&u.includes('interval=15m')));assert.equal(r.value.length,3);assert.equal(r.offline,false);fail=true;const off=await svc.intraday({base:'CNY',quote:'USD',hours:24});assert.equal(off.offline,true);await assert.rejects(svc.intraday({base:'CNY',quote:'USD',hours:12}),/无效/);});
 
 test('搜索Set查找与原数组查找逐项等价，保留目录顺序且不修改可用列表',()=>{
@@ -148,4 +148,72 @@ test('原有历史缓存仅在截止日可核对时离线复用，不删除旧�
  assert.equal(svc.cachedWidget({...pair,minutes:60,days:30},'ecb',true).records.length,1);
  await assert.rejects(svc.history({...args,end:'2026-01-03'}),/没有可用缓存/);
  assert.equal(store.get(key)[0].date,s.date);
+});
+
+test('金额显示保留固定小数和千分位，非零值只在舍入为零时显示有符号界限',()=>{
+ for(const [digits,bound] of [[0,'1'],[2,'0.01'],[4,'0.0001'],[8,'0.00000001']]){
+  const zero=digits?'0.'+'0'.repeat(digits):'0';
+  assert.equal(C.formatMoney(0,digits),zero);
+  assert.equal(C.formatMoney(-0,digits),zero);
+  assert.equal(C.formatMoney(Number(bound)/3,digits),'<'+bound);
+  assert.equal(C.formatMoney(-Number(bound)/3,digits),'>-'+bound);
+  assert.equal(C.formatMoney(Number(bound)/2,digits),bound);
+  assert.equal(C.formatMoney(-Number(bound)/2,digits),'-'+bound);
+ }
+ assert.equal(C.formatMoney(12345.6,2),'12,345.60');
+ assert.equal(C.formatMoney(1e-16,2),'<0.01');
+});
+test('欧元地区检索不改变可见副标题、目录顺序和可用范围',()=>{
+ for(const name of '德国 法国 意大利 西班牙 奥地利 比利时 保加利亚 克罗地亚 塞浦路斯 爱沙尼亚 芬兰 希腊 爱尔兰 拉脱维亚 立陶宛 卢森堡 马耳他 荷兰 葡萄牙 斯洛伐克 斯洛文尼亚 摩纳哥 梵蒂冈'.split(' ')){
+  const [eur]=C.search(name,['EUR']);
+  assert.equal(eur.code,'EUR',name);
+  assert.equal(eur.region,'欧盟 欧元区 德国 法国 意大利 西班牙');
+  assert.equal(C.search(name,['USD']).length,0,name);
+ }
+ assert.deepEqual(plain(C.search('兰',['NZD','EUR','PLN']).map(c=>c.code)),['EUR','NZD','PLN']);
+});
+test('输入上限 160：运算符和自动补零的小数点保留下一位空间，不生成死算式',()=>{
+ const n158='10+'.concat('1+'.repeat(77),'1');
+ const op=C.keyInput(n158,'+');
+ assert.equal(op.length,159);assert.equal(C.keyInput(op,'×'),n158+'×');
+ assert.equal(C.keyInput(op,'.'),op);
+ const full=C.keyInput(op,'1');assert.equal(full.length,160);assert.equal(C.calculate(full),89);
+ for(const key of ['+','-','×','÷','.','3'])assert.equal(C.keyInput(full,key),full);
+ assert.equal(C.keyInput(n158+'1','+'),n158+'1');
+ const decimal=C.keyInput(n158,'.');assert.equal(decimal,n158+'.');
+ assert.equal(C.calculate(C.keyInput(decimal,'5')),88.5);
+ const filled=C.keyInput('1+'.repeat(78),'.');
+ assert.ok(filled.endsWith('+0.'));assert.equal(C.calculate(C.keyInput(filled,'5')),78.5);
+});
+test('平均值按十进制累加，恒定行情半分边界的均值与高低价一致',()=>{
+ for(const length of [3,20,96,1095]){
+  const stats=C.statistics(Array.from({length},()=>({rate:7.00005})));
+  assert.equal(stats.average,stats.low);assert.equal(stats.average,stats.high);
+  assert.equal(C.formatMoney(stats.average*100,2),'700.01');
+ }
+ for(const rates of [[.1,.2,.3],[.3,.2,.1]])assert.equal(C.statistics(rates.map(rate=>({rate}))).average,.2);
+ assert.equal(C.statistics([{rate:1e-9},{rate:3e-9}]).average,2e-9);
+});
+test('Yahoo 兼容无元数据及 USD 腿的标准符号和别名，拒绝明示的币种、方向与粒度冲突',async()=>{
+ const body=meta=>{const data=chartBody(1700000100,[7.1,7.2]);data.chart.result[0].meta=meta;return data};
+ const full={symbol:'USDCNY=X',shortName:'USD/CNY',currency:'CNY',instrumentType:'CURRENCY',dataGranularity:'15m'};
+ for(const meta of [undefined,{},full,{symbol:'CNY=X'},{...full,symbol:'CNY=X'},{...full,shortName:'USD / CNY'}]){
+  assert.equal(C.parseYahoo(body(meta),'CNY','15m').length,2);
+ }
+ const reverse={symbol:'CNYUSD=X',shortName:'CNY/USD',currency:'USD'};
+ for(const change of [reverse,{symbol:'USDJPY=X'},{shortName:'CNY/USD'},{currency:'USD'},{instrumentType:'EQUITY'},{dataGranularity:'30m'}]){
+  assert.throws(()=>C.parseYahoo(body({...full,...change}),'CNY','15m'),/不符/);
+ }
+ assert.equal(C.parseYahoo(body({...full,dataGranularity:'30m'}),'CNY','30m').length,2);
+ const store=fakeStorage();const svc=service(store,async()=>okJSON(body(reverse)));
+ await assert.rejects(svc.intraday({...pair,hours:24}),/没有可用缓存/);
+ assert.equal(store.get('intraday.USD.CNY.24'),null);
+});
+test('日内缓存仅接受 UTC ISO 毫秒格式，拒绝会被 Date.parse 自动归一的非法日期',()=>{
+ const rows=(a,b)=>[a,b].map(date=>({...pair,date,rate:7}));
+ const valid=rows('2024-02-29T23:59:59.999Z','2024-03-01T00:00:00.000Z');
+ assert.deepEqual(plain(C.validateIntraday(valid,'USD','CNY',24)),valid);
+ for(const date of ['2026-02-30T00:00:00.000Z','2026-03-02','2026-03-02T00:00:00','2026-03-02T00:00:00+00:00','2026-03-02T00:00:00Z']){
+  assert.throws(()=>C.validateIntraday(rows(date,'2026-03-02T09:00:00.000Z'),'USD','CNY',24),/损坏/);
+ }
 });

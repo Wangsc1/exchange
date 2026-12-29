@@ -29,3 +29,47 @@ for(const key of ['safe','fed','cbr','inforeuro'])test(key+'服务官方通路�
 test('来源key/cache唯一，ECB及BOC key/cache不改；新源全为官方域名不冒称Frankfurter',()=>{assert.equal(new Set(C.SOURCES.map(s=>s.key)).size,C.SOURCES.length);assert.equal(new Set(C.SOURCES.map(s=>s.cache)).size,C.SOURCES.length);assert.equal(C.SOURCES.find(s=>s.key==='ecb').cache,'rates.ecb.v2');assert.equal(C.SOURCES.find(s=>s.key==='boc').cache,'rates.boc.v1');for(const key of ['safe','fed','cbr','inforeuro'])assert.doesNotMatch(C.SOURCES.find(s=>s.key===key).url,/frankfurter/);});
 test('InforEuro适用月改变，即使20秒内旧缓存也重取；失败明确离线保留旧适用日期',async()=>{const src=C.SOURCES.find(s=>s.key==='inforeuro'),period=C.inforEuroRequest();const previous=new Date(Date.UTC(period.year,period.month-2,1));const old=C.parseInforEuro(eu({},previous.getUTCFullYear(),previous.getUTCMonth()+1));const stamp=Date.now(),store=fakeStorage({[src.cache]:old,[src.cache+'.fetchedAt']:stamp});let calls=0;const svc=service(store,async()=>{calls++;return {ok:false,status:503}});const r=await svc.latest('inforeuro');assert.equal(calls,1);assert.equal(r.offline,true);assert.equal(r.value.date,old.date);assert.equal(r.fetchedAt,stamp);assert.match(r.warning,/连接失败.*缓存/);});
 test('设置署名包含新增官方来源及链接，不再把所有央行误称经Frankfurter',async()=>{const {readFileSync}=await import('node:fs'),{root}=await import('./helpers.mjs');const html=readFileSync(root+'web/index.html','utf8');assert.doesNotMatch(html,/央行数据经 Frankfurter/);for(const domain of ['www.safe.gov.cn','www.federalreserve.gov','commission.europa.eu','www.cbr.ru'])assert.ok(html.includes('https://'+domain+'/'));});
+
+test('机构原始标价以精确比率换算：正负半分、反向、直接与间接、非单位 Nominal 及星号',()=>{
+ const raw=safe({1:670.02,2:714.13,3:466.21,8:62.251}).replace('日元','港元').replace('<td>5</td>','<td>85.475</td>');
+ const snapshot=C.parseSAFE(raw);
+ for(const s of [snapshot,C.validateSnapshot(plain(snapshot))]){
+  assert.equal(C.convert(50,'CAD','CNY',s),233.105);
+  assert.equal(C.formatMoney(C.convert(50,'CAD','CNY',s),2),'233.11');
+  assert.equal(C.formatMoney(C.convert(-50,'CAD','CNY',s),2),'-233.11');
+  assert.equal(C.convert(233.105,'CNY','CAD',s),50);
+  assert.equal(C.formatMoney(C.convert(260,'HKD','CNY',s),2),'222.24');
+  assert.equal(C.convert(100,'CNY','MYR',s),62.251);
+ }
+ const rub=C.parseCBR(cbr({EUR:{v:'91,1317'},JPY:{v:'66,21'}}));
+ assert.equal(C.convert(50,'JPY','RUB',rub),33.105);
+ const usd=C.parseFED(fed({'*EMU MEMBERS':[1.25,1.1085],'*AUSTRALIA':[.5,.6621]}));
+ assert.equal(C.convert(50,'AUD','USD',usd),33.105);
+});
+test('机构精度表经服务与缓存 JSON 往返后保留；兼容无精度表的旧缓存，拒绝损坏和错配',async()=>{
+ const raw=safe({2:714.13,3:466.21}),store=fakeStorage();
+ const api=service(store,async()=>({ok:true,text:async()=>raw}));
+ const first=await api.latest('safe');
+ const key=C.SOURCE_MAP.get('safe').cache;
+ const saved=plain(store.get(key));assert.deepEqual(saved,plain(first.value));
+ const offline=service(fakeStorage({[key]:saved}),async()=>{throw Error('offline')});
+ const r=await offline.latest('safe');assert.ok(r.offline);
+ assert.equal(C.convert(50,'CAD','CNY',r.value),233.105);
+ const legacy={date:saved.date,rates:saved.rates};assert.deepEqual(plain(C.validateSnapshot(legacy)),legacy);
+ for(const wrong of [null,{},[],[1,2],['0','1'],['1','0'],['3','7'],['1e2','1'],['1'.repeat(129),'1']]){
+  const bad=structuredClone(saved);bad.ratios.USD=wrong;assert.throws(()=>C.validateSnapshot(bad),/精度/);
+ }
+ const missing=structuredClone(saved);delete missing.ratios.CAD;
+ assert.throws(()=>C.validateSnapshot(missing),/精度/);
+});
+test('CBR 和 InforEuro 只接纳目录内法币，非货币不进入快照或精度表',()=>{
+ const xml=cbr().replace('</ValCurs>',val('XAU',1,'100')+val('BTC',1,'200')+'</ValCurs>');
+ const data=eu();data.rates.push({isoA3Code:'BTC',value:1},{isoA3Code:'XAU',value:.2});
+ for(const s of [C.parseCBR(xml),C.parseInforEuro(data)]){
+  for(const code of ['XAU','BTC']){
+   assert.equal(s.rates[code],undefined);
+   assert.equal(s.ratios?.[code],undefined);
+  }
+  assert.ok(s.rates.RUB>0);
+ }
+});
