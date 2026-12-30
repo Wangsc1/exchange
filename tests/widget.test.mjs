@@ -118,7 +118,7 @@ async function render(family,rows,settings={},days=1,offline=false,displaySize=s
 }
 test('主屏三尺寸真实 JSX：深浅色共用无端点标记的玫红曲线、涨跌、详情统计、缺数据提示',async()=>{
  for(const f of families){
-  const text=await render(f,records);assert.match(text,/stroke-linejoin/);assert.ok(text.includes('#ef2c73'));assert.doesNotMatch(nodes(JSON.parse(text),'SVG')[0].props.code,/#d1d1d6/i);assert.match(text,/linearGradient/);assert.doesNotMatch(text,/<circle/);assert.match(text,/ Q\d/);if(f!=='systemSmall')assert.match(text,/\+1\.4286%/);assert.match(text,/USD\/CNY/);
+  const text=await render(f,records);assert.match(text,/stroke-linejoin/);assert.ok(text.includes('#ef2c73'));assert.doesNotMatch(nodes(JSON.parse(text),'SVG')[0].props.code,/#d1d1d6/i);assert.match(text,/linearGradient/);assert.doesNotMatch(text,/<circle/);assert.match(text,/ Q\d/);if(f!=='systemSmall')assert.match(text,/\+1\.43%/);assert.match(text,/USD\/CNY/);
   assert.ok(!text.includes('5,000 USD'));assert.equal(text.includes('涨跌'),f!=='systemSmall');assert.doesNotMatch(text,/NaN|Infinity/);
   const empty=await render(f,[]);assert.match(empty,/暂无走势/);assert.doesNotMatch(empty,/svg|0\.00%/);
   assert.match(await render(f,null),/暂无可用汇率/);
@@ -136,7 +136,7 @@ test('三尺寸按设置换算，移除单位汇率，统计与详情同口径�
   }
  }
  const one=await render('systemLarge',records.slice(0,1),{defaultAmount:1,decimals:0});
- assert.ok(one.includes('欧洲央行 ECB'));assert.doesNotMatch(await render('systemSmall',records),/人民币|¥/);assert.doesNotMatch(one,/0\.0000%/);
+ assert.ok(one.includes('欧洲央行 ECB'));assert.doesNotMatch(await render('systemSmall',records),/人民币|¥/);assert.doesNotMatch(one,/\d%/);
 });
 
 test('中大号走势仅显示周期，报价来源仍可见',async()=>{
@@ -391,6 +391,18 @@ test('反向货币对正确绑定互换按钮和金额，横盘走势仍全宽�
   const text=await render(family,flat,{source:'fawaz-pages',decimals:4},7,false,sizes[family],false,true);
   assert.match(text,/14\.2857/);assert.match(text,/开源汇率 · Cloudflare/);
   if(family!=='systemSmall')assert.match(text,/\+0\.0000%/);
+ }
+});
+test('中大号涨跌按金额小数位显示，设置为零位仍保留方向，持平补足尾零',async()=>{
+ for(const family of ['systemMedium','systemLarge']){
+  for(const [decimals,expected] of [[0,['+2%','-2%','+0%']],[2,['+1.68%','-1.68%','+0.00%']],[4,['+1.6789%','-1.6789%','+0.0000%']]]){
+   for(const [i,rate] of [1.016789,.983211,1].entries()){
+    const rows=[{...records[0],rate:1},{...records[1],rate}];
+    const view=JSON.parse(await render(family,rows,{defaultAmount:10,decimals}));
+    const delta=nodes(view,'Text').find(t=>String(t.children[0]).endsWith('%'));
+    assert.equal(delta.children[0],expected[i],`${family} ${decimals} 位：${rate}`);
+   }
+  }
  }
 });
 test('涨跌数值上涨为红、下跌为绿、持平为灰，深浅色均生效',async()=>{
